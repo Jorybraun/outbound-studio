@@ -4,6 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Book } from "./book";
 import { reviewAdapter } from "./factory";
 import { digest } from "./graph";
+import { collect, leads, type ReadGrant } from "./discovery-host";
 import { dispatchOne, packets, type Permission } from "./queue";
 import {
   suspendOnFault,
@@ -28,24 +29,35 @@ export function configuration(file: string) {
     throw Error("Use a separate mission workspace.");
   return config;
 }
-function inputs(file: string) {
+function inputs(book: Book, file: string) {
   const folder = dirname(resolve(file));
+  const config = json(resolve(file));
+  const discover = missionSchema.safeParse(config).data?.discovery;
   return {
-    config: json(resolve(file)),
-    feed: json(join(folder, "signals.json")),
+    config,
+    feed: discover
+      ? {
+          evidence: json(join(folder, "hiring-evidence.json")),
+          boards:
+            discover.input.mode === "snapshots"
+              ? json(join(folder, "board-snapshots.json"))
+              : book.boards.revision(),
+        }
+      : json(join(folder, "signals.json")),
     observations: json(join(folder, "observations.json")),
   };
 }
 type Host = {
   model?: CycleInput["model"];
   reviewCode?: boolean;
+  boards?: ReadGrant;
   specialists?: Permission;
   now?: Date;
   signal?: AbortSignal;
 };
 
-function checkpoint(file: string, options: Host) {
-  const source = inputs(file);
+function checkpoint(book: Book, file: string, options: Host) {
+  const source = inputs(book, file);
   const config = missionSchema.parse(source.config);
   const original = digest(source);
   return {
@@ -56,7 +68,7 @@ function checkpoint(file: string, options: Host) {
       inputs: digest([source.feed, source.observations]),
       clock: () => options.now ?? new Date(),
       current: () =>
-        !options.signal?.aborted && digest(inputs(file)) === original,
+        !options.signal?.aborted && digest(inputs(book, file)) === original,
     },
   };
 }
@@ -67,14 +79,41 @@ export function readPackets(
   company?: string,
   now?: Date,
 ) {
-  return packets(book, checkpoint(file, { now }).context, company);
+  return packets(book, checkpoint(book, file, { now }).context, company);
+}
+export function readLeads(
+  book: Book,
+  file: string,
+  company?: string,
+  now = new Date(),
+) {
+  const { source, context } = checkpoint(book, file, { now });
+  return book.readSnapshot(() =>
+    leads(book, context.config, source.feed, company, now),
+  );
 }
 export async function runFiles(book: Book, file: string, options: Host = {}) {
-  const { source, context } = checkpoint(file, options);
+  const pinned = configuration(file);
+  const acquisition = options.boards
+    ? await collect(book, pinned, options.boards, {
+        signal: options.signal,
+        now: options.now,
+        current: () =>
+          digest(missionSchema.safeParse(json(resolve(file))).data ?? null) ===
+          digest(pinned),
+      })
+    : undefined;
+  const { source, context } = checkpoint(book, file, options);
+  if (digest(context.config) !== digest(pinned))
+    throw Error("Mission changed during source collection.");
+  const pending =
+    pinned.discovery?.input.mode === "public" &&
+    book.boards.pending(context.clock().toISOString());
+  const refreshing = pending || !!acquisition?.more;
   const result = await cycleMission(book, context.config, {
     feed: source.feed,
     observations: source.observations,
-    model: options.model,
+    model: refreshing ? undefined : options.model,
     now: options.now,
     repair: options.reviewCode
       ? async (alias) => reviewAdapter(alias)
@@ -85,10 +124,10 @@ export async function runFiles(book: Book, file: string, options: Host = {}) {
   // The planning lease is released before the first provider call. A second
   // controller may pause or record new holds while a specialist is working.
   const research =
-    options.specialists && result.phase === "observing"
+    !refreshing && options.specialists && result.phase === "observing"
       ? await dispatchOne(book, context, options.specialists)
       : undefined;
-  return { ...result, research };
+  return { ...result, research, acquisition, refreshing };
 }
 
 // One controller per process. Data changes wake the loop and time boundaries
@@ -107,7 +146,7 @@ export async function supervise(
   while (!signal.aborted) {
     let wait = interval;
     try {
-      const source = inputs(file);
+      const source = inputs(book, file);
       const key = digest([
         source,
         new Date().toISOString().slice(0, 13),
@@ -119,9 +158,10 @@ export async function supervise(
         const result = await runFiles(book, file, { ...options, signal });
         report(result);
         lastError = "";
-        if (result.research?.more) {
+        if (result.refreshing || result.research?.more) {
           last = "";
-          if (result.research.state !== "busy") wait = Math.min(interval, 1000);
+          if (result.research?.state !== "busy")
+            wait = Math.min(interval, 1000);
         } else if (result.phase !== "busy")
           last = digest([
             source,

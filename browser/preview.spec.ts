@@ -652,7 +652,9 @@ test("the operator work log traces the rollback, preserves edits and rejects uns
   await expect(log).toContainText("3 of 6 today · 6 of 12 total");
   await expect(log).toContainText("2 planning sessions");
   await expect(
-    log.getByRole("listitem").filter({ hasText: /Completed research for 1 company$/ }),
+    log
+      .getByRole("listitem")
+      .filter({ hasText: /Completed research for 1 company$/ }),
   ).toHaveCount(2);
   await expect(research.locator("summary")).toContainText(
     "1 completed · 0 available",
@@ -780,4 +782,180 @@ test("the operator work log traces the rollback, preserves edits and rejects uns
   expect(await log.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
   await page.keyboard.press("Escape");
   await expect(log).not.toBeVisible();
+});
+
+test("employer boards separate unavailable sources, empty boards and company stops before a first round", async ({
+  page,
+}) => {
+  await page.goto("/agents.html#work-log");
+  const log = page.getByRole("dialog", { name: "Operator work log" });
+  await expect(log).toBeVisible();
+  const discovery = {
+    boards: 15,
+    healthy: 12,
+    failed: 1,
+    stale: 1,
+    missing: 1,
+    postings: 46,
+    matching: 11,
+    ignored: 3,
+    duplicates: 2,
+    companies: 12,
+    unavailable: 3,
+    empty: 1,
+    unmatched: 2,
+    matched: 6,
+    eligible: 2,
+    held: 1,
+    research: 2,
+    excluded: 1,
+    reasons: {
+      hold: 0,
+      policy: 1,
+      signal: 0,
+      fresh: 0,
+      live: 0,
+      uk: 1,
+      code: 0,
+      team: 0,
+      owner: 1,
+      proof: 1,
+      route: 0,
+      generic: 0,
+      url: 0,
+      conflict: 0,
+      copy: 0,
+      segment: 0,
+    },
+  };
+  const checked = "2026-01-12T12:00:00Z";
+  const snapshot = {
+    format: "studio.activity/v1",
+    mode: "local",
+    checked,
+    phase: "needs companies",
+    baseline: "abcd123456",
+    sessions: 0,
+    rounds: [],
+    discovery,
+    work: [{ at: checked, action: "check", phase: "needs companies" }],
+  };
+  const load = async (data: unknown) =>
+    log.getByLabel("Open activity report").setInputFiles({
+      name: "coverage.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(data)),
+    });
+
+  await load(snapshot);
+  const boards = log.locator(".wa-discovery");
+  const metric = (label: string) =>
+    boards.locator("dt").filter({ hasText: label }).locator("..").locator("dd");
+  await expect(log).toContainText("Local snapshot");
+  await expect(log).toContainText("No experiment has been registered yet");
+  await expect(button(page, "Round 1")).toHaveCount(0);
+  await expect(boards.locator("summary")).toContainText("12 of 15 current");
+  await expect(
+    boards.getByText("1 failed · 1 stale · 1 missing"),
+  ).toBeVisible();
+  await expect(metric("Matching postings")).toHaveText("11 of 46");
+  await expect(metric("Matched companies")).toHaveText("6 of 12");
+  await expect(metric("Eligible companies")).toHaveText("2 of 6");
+  await expect(boards).toContainText(
+    "2 duplicates removed · 3 listings ignored",
+  );
+  await expect(metric("Board unavailable")).toContainText("Restore coverage");
+  await expect(metric("No published openings")).toContainText(
+    "Watch for new listings",
+  );
+  await expect(metric("No matching title")).toContainText(
+    "approved role titles",
+  );
+  await expect(boards).toContainText(
+    "2 eligible · 1 held · 2 need research · 1 excluded",
+  );
+  await expect(metric("No named hiring owner")).toContainText(
+    "Find the functional lead",
+  );
+  await expect(metric("One source for the owner")).toContainText(
+    "second independent",
+  );
+  await page.screenshot({ path: "evidence/agent-sources.png" });
+
+  for (const invalid of [
+    { healthy: 13 },
+    { healthy: 0, failed: 13 },
+    { matching: 47 },
+    { eligible: 3 },
+    { reasons: { ...discovery.reasons, policy: 2 } },
+    { sourceText: "private-source-text" },
+  ]) {
+    await load({ ...snapshot, discovery: { ...discovery, ...invalid } });
+    await expect(log.getByRole("alert")).toContainText("unchanged");
+    await expect(metric("Eligible companies")).toHaveText("2 of 6");
+    await expect(log).not.toContainText("private-source-text");
+    await load(snapshot);
+    await expect(log.getByRole("alert")).toHaveCount(0);
+  }
+
+  await boards.locator("summary").click();
+  await expect(metric("Matching postings")).not.toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await boards.locator("summary").click();
+  await expect(metric("Matching postings")).toBeVisible();
+  expect(
+    await log
+      .locator(".wa-scroller")
+      .evaluate((element) => element.scrollWidth <= element.clientWidth),
+  ).toBe(true);
+  await page.screenshot({ path: "evidence/agent-sources-phone.png" });
+
+  const example = JSON.parse(
+    readFileSync("app/agents/example-activity.json", "utf8"),
+  );
+  await load({ ...example, discovery });
+  await expect(boards.locator("summary")).toBeVisible();
+  await button(page, "Round 2").click();
+  await expect(log).toContainText("On hold");
+  await expect(metric("Matching postings")).not.toBeVisible();
+  await boards.locator("summary").click();
+  await expect(metric("Matching postings")).toHaveText("11 of 46");
+  await expect(button(page, "Round 2")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the source example opens the offline Eve drill and preserves the editor", async ({
+  page,
+}) => {
+  await page.goto("/agents.html#sources");
+  const log = page.getByRole("dialog", { name: "Operator work log" });
+  await expect(
+    log.getByRole("heading", { name: "225 companies qualify for review" }),
+  ).toBeVisible();
+  await expect(log).toContainText("1,125 of 1,200 current");
+  await expect(log).toContainText("1,050 of 2,175");
+  await expect(log).toContainText("975 of 1,200");
+  await expect(log).toContainText("225 of 975");
+  await expect(log).toContainText("75 failed");
+  await expect(log).toContainText("1 completed · 1 available");
+  await page.screenshot({ path: "evidence/board-drill.png" });
+  await button(page, "Rollback example").click();
+  await expect(log).toContainText("late opt-out");
+  await button(page, "Close work log").click();
+  await page.getByLabel("Agent name").fill("My unsaved research step");
+  await button(page, "Work log").click();
+  await button(page, "Source example").click();
+  await expect(log).toContainText("225 companies qualify");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(log.locator(".wa-discovery summary")).toBeVisible();
+  expect(
+    await log
+      .locator(".wa-scroller")
+      .evaluate((d) => d.scrollWidth <= d.clientWidth),
+  ).toBe(true);
+  await page.screenshot({ path: "evidence/board-drill-phone.png" });
+  await button(page, "Close work log").click();
+  await expect(page.getByLabel("Agent name")).toHaveValue(
+    "My unsaved research step",
+  );
+  await button(page, "Discard").click();
 });

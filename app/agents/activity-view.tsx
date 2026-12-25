@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { History, X, Upload, RotateCcw, ChevronDown } from "lucide-react";
-import { activitySchema, actions, type Activity } from "./activity";
+import {
+  activitySchema,
+  actions,
+  type Activity,
+  type DiscoverySummary,
+} from "./activity";
+import { hiring } from "../preview/pipeline/sources";
 import example from "./example-activity.json";
+import boardExample from "./example-boards.json";
+const boardDemo = activitySchema.parse(boardExample);
 
 const demo = activitySchema.parse(example);
 const date = (iso: string | number) =>
@@ -63,6 +71,125 @@ function message(event: Activity["work"][number], sample: boolean) {
       return "Scheduled a retry";
   }
 }
+type Stop = [number, string, string];
+
+function FirstStops({ rows }: { rows: Stop[] }) {
+  return (
+    <dl className="wa-source-stops">
+      {rows.map(
+        ([count, reason, next]) =>
+          count > 0 && (
+            <div key={reason}>
+              <dt>
+                <b>{num(count)}</b> {reason}
+              </dt>
+              <dd>{next}</dd>
+            </div>
+          ),
+      )}
+    </dl>
+  );
+}
+
+function Discovery({
+  data,
+  expanded,
+}: {
+  data: DiscoverySummary;
+  expanded: boolean;
+}) {
+  const stops: Stop[] = Object.entries(data.reasons).map(([id, count]) => {
+    const rule = hiring.checks.find((check) => check.id === id);
+    if (id === "hold")
+      return [
+        count,
+        "Suppression or prior contact",
+        "Check the hold history before any further work.",
+      ];
+    if (id === "uk")
+      return [
+        count,
+        "UK location unconfirmed",
+        "Verify that the role can be based in the UK.",
+      ];
+    return [
+      count,
+      rule?.reason ?? "Outside target segment",
+      rule?.next ?? "Review the audience criteria.",
+    ];
+  });
+  return (
+    <details className="wa-discovery" open={expanded}>
+      <summary>
+        <span>Employer boards</span>
+        <small>
+          {num(data.healthy)} of {num(data.boards)} current
+        </small>
+        <ChevronDown />
+      </summary>
+      <div className="wa-source-health">
+        {num(data.failed)} failed · {num(data.stale)} stale ·{" "}
+        {num(data.missing)} missing
+      </div>
+      <dl className="wa-source-totals">
+        {(
+          [
+            ["Matching postings", data.matching, data.postings],
+            ["Matched companies", data.matched, data.companies],
+            ["Eligible companies", data.eligible, data.matched],
+          ] as const
+        ).map(([label, count, total]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>
+              {num(count)} <small>of {num(total)}</small>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <small>
+        {num(data.duplicates)} duplicates removed · {num(data.ignored)} listings
+        ignored
+      </small>
+      {data.companies > data.matched && (
+        <>
+          <h4>Companies without a confirmed match</h4>
+          <FirstStops
+            rows={[
+              [
+                data.unavailable,
+                "Board unavailable",
+                "Restore coverage before deciding whether roles are open.",
+              ],
+              [data.empty, "No published openings", "Watch for new listings."],
+              [
+                data.unmatched,
+                "No matching title",
+                "Check the approved role titles.",
+              ],
+            ]}
+          />
+        </>
+      )}
+      {data.matched > 0 && (
+        <>
+          <h4>Matched companies</h4>
+          <p>
+            {num(data.eligible)} eligible · {num(data.held)} held ·{" "}
+            {num(data.research)} need research · {num(data.excluded)} excluded
+          </p>
+          {data.matched > data.eligible && (
+            <>
+              <small>First reason each company stopped</small>
+              <FirstStops rows={stops} />
+            </>
+          )}
+        </>
+      )}
+    </details>
+  );
+}
+
 function Research({
   progress,
   sample,
@@ -305,9 +432,15 @@ function Experiment({
     </section>
   );
 }
-export function ActivityView({ close }: { close: () => void }) {
+export function ActivityView({
+  close,
+  sources = false,
+}: {
+  close: () => void;
+  sources?: boolean;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [report, set] = useState(demo),
+  const [report, set] = useState(sources ? boardDemo : demo),
     [selected, pick] = useState(0),
     [error, warn] = useState("");
   useEffect(() => {
@@ -319,6 +452,7 @@ export function ActivityView({ close }: { close: () => void }) {
   const hour = 3_600_000;
   const nextCheck = (Math.floor(Date.parse(report.checked) / hour) + 1) * hour;
   function replace(next: Activity) {
+    ref.current?.querySelector(".wa-scroller")?.scrollTo(0, 0);
     set(next);
     const changed = next.rounds.findIndex(
       (t) => t.selection !== "none" && t.selection !== t.decision,
@@ -366,32 +500,46 @@ export function ActivityView({ close }: { close: () => void }) {
           <h2>
             {sample && revoked
               ? "A late opt-out put the next round on hold"
-              : revoked
-                ? "An earlier result changed"
-                : report.phase}
+              : sample && report.discovery
+                ? num(report.discovery.eligible) +
+                  " companies qualify for review"
+                : revoked
+                  ? "An earlier result changed"
+                  : report.phase}
           </h2>
           <p>
             {sample && revoked
               ? "B produced more qualified replies. A later opt-out raised its opt-out rate above A’s, so Eve restored the original baseline and withheld the " +
                 num(report.rounds[1].intake.review) +
                 " drafts in round 2."
-              : actions[report.phase]}
+              : sample && report.discovery
+                ? "From " +
+                  num(report.discovery.postings) +
+                  " fictional job postings, " +
+                  num(report.discovery.matched) +
+                  " companies matched the role criteria. One eligible company went through all three agents. Nothing was sent."
+                : actions[report.phase]}
           </p>
         </article>
         <div className="wa-columns">
           <section>
-            <div className="wa-picks line">
-              {report.rounds.map((t, i) => (
-                <button
-                  className="quiet"
-                  key={i}
-                  aria-pressed={selected === i}
-                  onClick={() => pick(i)}
-                >
-                  Round {i + 1}
-                </button>
-              ))}
-            </div>
+            {report.discovery && (
+              <Discovery data={report.discovery} expanded={sample || !trial} />
+            )}
+            {trial && (
+              <div className="wa-picks line">
+                {report.rounds.map((t, i) => (
+                  <button
+                    className="quiet"
+                    key={i}
+                    aria-pressed={selected === i}
+                    onClick={() => pick(i)}
+                  >
+                    Round {i + 1}
+                  </button>
+                ))}
+              </div>
+            )}
             {trial ? (
               <Experiment
                 trial={trial}
@@ -404,7 +552,7 @@ export function ActivityView({ close }: { close: () => void }) {
           </section>
           <section className="wa-history">
             <Priorities report={report} />
-            <h4>Recent decisions</h4>
+            {report.work.length > 0 && <h4>Recent decisions</h4>}
             <ol>
               {report.work.map((ev, i) => (
                 <li key={i}>
@@ -431,6 +579,22 @@ export function ActivityView({ close }: { close: () => void }) {
               }}
             />
           </label>
+          {sample && (
+            <button
+              className="quiet"
+              onClick={() => {
+                const next = report.discovery ? demo : boardDemo;
+                history.replaceState(
+                  null,
+                  "",
+                  next === demo ? "#work-log" : "#sources",
+                );
+                replace(next);
+              }}
+            >
+              {report.discovery ? "Rollback example" : "Source example"}
+            </button>
+          )}
           {!sample && (
             <button className="quiet" onClick={() => replace(demo)}>
               Show example

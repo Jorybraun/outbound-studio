@@ -6,7 +6,15 @@ import { cohortSchema, examples, assess } from "./graph";
 import { design, executeFlow } from "./operator";
 import { demo, demoSpecialist } from "./demo";
 import { permission } from "./queue";
-import { configuration, readPackets, runFiles, supervise } from "./supervise";
+import { registry } from "./discovery-host";
+import { discoveryDrill } from "./discovery-drill";
+import {
+  configuration,
+  readPackets,
+  runFiles,
+  supervise,
+  readLeads,
+} from "./supervise";
 import { pauseMission, status } from "./mission";
 import { report } from "./mission-report";
 import { drill } from "./mission-drill";
@@ -14,12 +22,12 @@ import { start } from "../../app/agents/chain";
 
 const help = `Local Outbound Studio operator
 
-  drill                                Simulate two waves, a win and a late correction
+  discovery-report                     Qualify fictional board data and print the aggregate report\n  drill                                Simulate two waves, a win and a late correction
   cycle <mission.json>                 Inspect a mission and check for work once
   supervise <mission.json>             Monitor local input changes and hourly checks
   report                               Export aggregate work log for Studio\n  status | pause | resume              Inspect or control a named workspace
   assigned <campaign-id> [company-id]  Review a protected mission snapshot
-  packets <mission.json> [company-id]  List or read current private research
+  sources <mission.json>               Describe pinned board registry and budget\n  leads <mission.json> [company-id]    Inspect company decisions and role evidence\n  --allow-boards <fingerprint>          Authorize reads of that approved registry\n  packets <mission.json> [company-id]  List or read current private research
   --allow-specialists <campaign-id|mission> with --allow-model enables the
   budgeted research queue for one exact trial or all validated mission graphs.
 
@@ -73,6 +81,7 @@ async function main() {
       workspace: { type: "string" },
       "review-code": { type: "boolean" },
       "allow-model": { type: "boolean" },
+      "allow-boards": { type: "string" },
       "allow-specialists": { type: "string" },
       help: { type: "boolean" },
     },
@@ -82,6 +91,7 @@ async function main() {
   const counts: Record<string, number[]> = {
     drill: [0],
     "drill-report": [0],
+    "discovery-report": [0],
     report: [0],
     cycle: [1],
     supervise: [1],
@@ -90,6 +100,8 @@ async function main() {
     resume: [0],
     assigned: [1, 2],
     packets: [1, 2],
+    sources: [1],
+    leads: [1, 2],
     demo: [0],
     example: [0],
     check: [1],
@@ -111,6 +123,28 @@ async function main() {
   )
     throw new UsageError(help);
   const host = ["cycle", "supervise"].includes(op);
+  const readApproval = values["allow-boards"];
+  if (
+    readApproval !== undefined &&
+    (!host || !/^[a-f0-9]{64}$/.test(readApproval))
+  )
+    throw new UsageError(
+      "Use a registry fingerprint with cycle or supervise only.",
+    );
+  if (op === "sources" || op === "leads") {
+    if (Object.keys(values).length)
+      throw new UsageError("Use the mission file without permission flags.");
+    const config = configuration(file);
+    if (!config.discovery)
+      throw new UsageError("Configure board discovery in the mission first.");
+    if (op === "sources") return print(registry(config));
+    const book = new Book(config.workspace);
+    try {
+      return print(readLeads(book, file, second));
+    } finally {
+      book.close();
+    }
+  }
   const scope = values["allow-specialists"];
   if (
     scope !== undefined &&
@@ -135,11 +169,12 @@ async function main() {
     throw new UsageError(
       "Only a mission can request an isolated repair patch.",
     );
-  if (op === "drill" || op === "drill-report") {
+  if (op === "drill" || op === "drill-report" || op === "discovery-report") {
     if (Object.keys(values).length)
       throw new UsageError(
         "Drill uses an isolated fixture workspace. Omit flags.",
       );
+    if (op === "discovery-report") return print(await discoveryDrill());
     const example = await drill();
     return print(op === "drill" ? example : example.activity);
   }
@@ -149,6 +184,14 @@ async function main() {
         "Use only the mission file and explicitly authorized capabilities.",
       );
     const config = configuration(file);
+    if (
+      readApproval &&
+      (config.discovery?.input.mode !== "public" ||
+        registry(config).fingerprint !== readApproval)
+    )
+      throw new UsageError(
+        "External reads require the matching public board registry fingerprint.",
+      );
     const model = values["allow-model"] ? live(true) : undefined;
     if (model && model !== config.model)
       throw new UsageError("The provider must match the pinned mission model.");
@@ -160,6 +203,7 @@ async function main() {
     const options = {
       model: scope && scope !== "mission" ? undefined : model,
       reviewCode: values["review-code"],
+      boards: readApproval ? { fingerprint: readApproval } : undefined,
       specialists: model && scope ? { model, scope } : undefined,
     };
     try {
@@ -272,6 +316,7 @@ async function main() {
         const rows = book.inspect(
           file,
           op === "assigned" ? book.snapshot(file) : cohort(),
+          new Date(),
         );
         if (!second)
           return print(

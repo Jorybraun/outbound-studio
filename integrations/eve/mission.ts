@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { discoverySummary } from "../../app/agents/activity";
+import { discoverySchema, rowKey, evidenceSchema } from "./discovery";
+import { compileSource } from "./discovery-host";
 import { limits } from "./queue-store";
 import { start } from "../../app/agents/chain";
 import { toolIds } from "../../app/agents/contract";
@@ -12,6 +15,7 @@ export const missionSchema = z.strictObject({
   format: z.literal("studio.mission/v1"),
   workspace,
   source: feedSchema,
+  discovery: discoverySchema.optional(),
   objective: z.string().trim().min(5).max(2400),
   days: z.int().min(1).max(365),
   specialistSessions: limits.optional(),
@@ -31,6 +35,8 @@ const trial = z.strictObject({
   selected: z.enum(["A", "B"]).optional(),
 });
 export const stateSchema = z.strictObject({
+  discovery: discoverySummary.optional(),
+  maxAgeHours: z.int().positive().optional(),
   specialistSessions: limits.optional(),
   inputs: z.string().optional(),
   present: z.array(z.string()).optional(),
@@ -258,10 +264,9 @@ export async function cycleMission(
         at,
       });
     s.lastCheck = at;
-    if (c.specialistSessions) {
-      s.inputs = digest([input.feed, input.observations]);
-      s.present = [];
-    }
+    s.maxAgeHours = c.maxAgeHours;
+    s.inputs = digest([input.feed, input.observations]);
+    s.present = [];
     let currentRows = new Map<string, string>();
     const finish = (
       phase: string,
@@ -278,12 +283,14 @@ export async function cycleMission(
       ]);
       const replayed = s.lastDigest === key;
       const active = s.trials.at(-1);
-      if (phase === "observing" && active && c.specialistSessions) {
+      if (phase === "observing" && active) {
         // A verified row can disappear or change without failing a check.
         // Never let an updated owner inherit the prior owner's assignment.
         s.present = book
           .snapshot(active.id)
-          .rows.filter((row) => currentRows.get(row.id) === digest(row))
+          .rows.filter(
+            (row) => currentRows.get(row.id) === rowKey(row, !!c.discovery),
+          )
           .map((row) => row.id);
       }
       Object.assign(s, { phase, next, lastDigest: key, latest: metrics });
@@ -325,7 +332,35 @@ export async function cycleMission(
     book.tick(now);
     let parsed: ReturnType<typeof readFeed>;
     try {
-      parsed = readFeed(input.feed, c.source);
+      if (c.discovery) {
+        delete s.discovery;
+        const evidence = evidenceSchema.safeParse(
+          (input.feed as { evidence?: unknown } | null)?.evidence,
+        );
+        if (evidence.success) {
+          const approved = new Set(c.discovery.targets.map((t) => t.id));
+          book.blockCompanies(
+            evidence.data.accounts
+              .filter(
+                (a) =>
+                  approved.has(a.id) && a.suppression?.status === "blocked",
+              )
+              .map((a) => a.id),
+          );
+        }
+        const material = compileSource(book, c, input.feed, now);
+        s.discovery = material.summary;
+        book.boards.save(token, material.records, at);
+        // Honor explicit opt-outs even if every board is offline.
+        book.honorHolds(material.cohort, true);
+        if (!material.summary.healthy)
+          return finish(
+            "source blocked",
+            "Restore a current board snapshot. No roles have been confirmed closed.",
+            { source: c.source.id },
+          );
+        parsed = readFeed(material.cohort, c.source);
+      } else parsed = readFeed(input.feed, c.source);
     } catch (e) {
       const reason =
         e instanceof z.ZodError
@@ -340,7 +375,7 @@ export async function cycleMission(
     }
     const { cohort, alias, droppedDuplicates } = parsed;
     const age = now.getTime() - Date.parse(cohort.asOf);
-    book.honorHolds(cohort);
+    if (!c.discovery) book.honorHolds(cohort);
     const oldEvidence = cohort.rows.filter((row) =>
       Object.values(row.evidence).some(
         (e) =>
@@ -354,8 +389,9 @@ export async function cycleMission(
         "Supply a current snapshot with a valid observation time.",
         { asOf: cohort.asOf, oldEvidence },
       );
-    if (c.specialistSessions)
-      currentRows = new Map(cohort.rows.map((row) => [row.id, digest(row)]));
+    currentRows = new Map(
+      cohort.rows.map((row) => [row.id, rowKey(row, !!c.discovery)]),
+    );
     if (bad)
       return finish(
         "observations blocked",
@@ -586,6 +622,7 @@ export async function cycleMission(
           baseline: s.baseline,
           work: workContext(book),
           source: c.source.id,
+          discovery: s.discovery,
           summary: analysis.summary,
         },
         verify(graph, ids) {

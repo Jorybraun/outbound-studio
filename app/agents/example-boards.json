@@ -1,0 +1,124 @@
+{
+  "format": "studio.activity/v1",
+  "mode": "example",
+  "checked": "2026-01-02T00:00:00.000Z",
+  "phase": "observing",
+  "baseline": "1fcb3fddd3",
+  "sessions": 1,
+  "discovery": {
+    "boards": 1200,
+    "healthy": 1125,
+    "failed": 75,
+    "stale": 0,
+    "missing": 0,
+    "postings": 2175,
+    "ignored": 75,
+    "duplicates": 75,
+    "matching": 1050,
+    "companies": 1200,
+    "unavailable": 75,
+    "empty": 75,
+    "unmatched": 75,
+    "matched": 975,
+    "eligible": 225,
+    "held": 225,
+    "research": 450,
+    "excluded": 75,
+    "reasons": {
+      "hold": 75,
+      "policy": 75,
+      "signal": 0,
+      "fresh": 0,
+      "live": 0,
+      "uk": 75,
+      "code": 75,
+      "team": 75,
+      "owner": 75,
+      "proof": 75,
+      "route": 75,
+      "generic": 75,
+      "url": 0,
+      "conflict": 75,
+      "copy": 0,
+      "segment": 0
+    }
+  },
+  "allowance": {
+    "daily": 9,
+    "total": 18,
+    "usedToday": 3,
+    "used": 3
+  },
+  "rounds": [
+    {
+      "started": "2026-01-02T00:00:00.000Z",
+      "closes": "2026-01-09T00:00:00.000Z",
+      "a": "1fcb3fddd3",
+      "b": "6f3b4b30c2",
+      "A": {
+        "assigned": 110,
+        "contacted": 0,
+        "qualified": 0,
+        "optOuts": 0,
+        "wrongTeam": 0,
+        "hardBounces": 0,
+        "contaminated": 0
+      },
+      "B": {
+        "assigned": 115,
+        "contacted": 0,
+        "qualified": 0,
+        "optOuts": 0,
+        "wrongTeam": 0,
+        "hardBounces": 0,
+        "contaminated": 0
+      },
+      "selection": "none",
+      "decision": "pending",
+      "holds": {
+        "hold": 75,
+        "policy": 75,
+        "conflict": 75,
+        "copy": 0
+      },
+      "intake": {
+        "companies": 1200,
+        "held": 225,
+        "research": 675,
+        "excluded": 75,
+        "review": 225
+      },
+      "research": {
+        "completed": 1,
+        "available": 1,
+        "failed": 0,
+        "interrupted": 0,
+        "running": 0,
+        "pending": 224,
+        "sessions": 3
+      },
+      "available": 225
+    }
+  ],
+  "work": [
+    {
+      "at": "2026-01-02T00:00:00.000Z",
+      "action": "research completed",
+      "count": 1
+    },
+    {
+      "at": "2026-01-02T00:00:00.000Z",
+      "action": "check",
+      "phase": "observing"
+    },
+    {
+      "at": "2026-01-02T00:00:00.000Z",
+      "action": "experiment",
+      "count": 225
+    },
+    {
+      "at": "2026-01-02T00:00:00.000Z",
+      "action": "day"
+    }
+  ]
+}

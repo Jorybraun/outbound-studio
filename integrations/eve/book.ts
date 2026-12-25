@@ -1,3 +1,5 @@
+import { rowKey } from "./discovery";
+import { BoardStore } from "./board-store";
 import { ResearchStore } from "./queue-store";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
@@ -40,6 +42,7 @@ export class ThinArm extends Error {}
 export class Book {
   private db: DatabaseSync;
   readonly research: ResearchStore;
+  readonly boards: BoardStore;
   readonly workspace: string;
   constructor(scope: string, directory = join(__dirname, "evidence")) {
     this.workspace = workspace.parse(scope);
@@ -55,6 +58,9 @@ export class Book {
    CREATE TABLE IF NOT EXISTS log(seq INTEGER PRIMARY KEY,workspace TEXT,at TEXT,job TEXT,action TEXT,payload TEXT);
    CREATE TABLE IF NOT EXISTS lessons(workspace TEXT,campaign TEXT,result TEXT,PRIMARY KEY(workspace,campaign));
   `);
+    this.boards = new BoardStore(this.db, this.workspace, (run) =>
+      this.transaction(run),
+    );
     this.research = new ResearchStore(this.db, this.workspace, (run) =>
       this.transaction(run),
     );
@@ -107,7 +113,15 @@ export class Book {
       ),
     );
   }
-  honorHolds(cohort: Cohort) {
+  blockCompanies(ids: string[]) {
+    this.transaction(() => {
+      const stop = this.db.prepare(
+        "INSERT OR IGNORE INTO blocks VALUES (?,?,?)",
+      );
+      for (const id of ids) stop.run(this.workspace, id, "source hold");
+    });
+  }
+  honorHolds(cohort: Cohort, discovery = false) {
     this.transaction(() => {
       const stop = this.db.prepare(
         "INSERT OR IGNORE INTO blocks VALUES (?,?,?)",
@@ -117,6 +131,7 @@ export class Book {
         if (row.evidence.hold?.status === "blocked")
           stop.run(this.workspace, row.id, "source hold");
         else if (
+          !discovery &&
           enrolled.has(row.id) &&
           Object.values(row.evidence).some((e) => e.status !== "verified")
         )
@@ -550,7 +565,7 @@ export class Book {
     });
   }
   // Reload the original snapshot by digest. A later opt-out always takes priority.
-  inspect(id: string, cohort: Cohort) {
+  inspect(id: string, cohort: Cohort, asOf?: Date) {
     const plan = this.get(id);
     const normalized = cohortSchema.parse(cohort);
     if (digest(normalized) !== plan.snapshot)
@@ -566,6 +581,9 @@ export class Book {
     const current = this.standing() as {
       phase: string;
       present?: string[];
+      discovery?: unknown;
+      maxAgeHours?: number;
+      lastCheck?: string;
       trials: { id: string }[];
     } | null;
     const paused =
@@ -575,13 +593,45 @@ export class Book {
       current?.present && current.trials.some((t) => t.id === id)
         ? new Set(current.present)
         : undefined;
-    const safe = this.applyHolds(normalized, contacted);
+    const time = asOf?.getTime();
+    const currentBoard =
+      current?.discovery && present && !paused ? this.boards.rows() : null;
+    const retired = new Set<string>();
+    const renewed = normalized.rows.map((row) => {
+      if (!present?.has(row.id)) return row;
+      const updated = currentBoard?.get(row.id) ?? row;
+      if (
+        currentBoard &&
+        (!currentBoard.has(row.id) ||
+          rowKey(updated, true) !== rowKey(row, true))
+      ) {
+        retired.add(row.id);
+        return row;
+      }
+      if (
+        time !== undefined &&
+        current?.lastCheck &&
+        current.maxAgeHours &&
+        (time - Date.parse(current.lastCheck) > 7200000 ||
+          time >=
+            Date.parse(plan.experiment.startedAt) +
+              plan.experiment.windowDays * 86400000 ||
+          Object.values(updated.evidence).some(
+            (e) =>
+              time - Date.parse(e.observedAt) >= current.maxAgeHours! * 3600000,
+          ))
+      )
+        retired.add(row.id);
+      return updated;
+    });
+    const safe = this.applyHolds({ ...normalized, rows: renewed }, contacted);
     const a = assess(plan.baseline, safe),
       b = assess(plan.candidate, safe);
     return safe.rows.map((row, i) => {
       const arm = assigned.has(row.id) ? assignArm(id, row.id) : null;
       const d: Decision = arm === "A" ? a.decisions[i] : b.decisions[i];
-      const suspended = paused || (present && !present.has(row.id));
+      const suspended =
+        paused || retired.has(row.id) || (present && !present.has(row.id));
       const visible =
         d.status === "review" && arm && !contacted.has(row.id) && !suspended;
       const status =

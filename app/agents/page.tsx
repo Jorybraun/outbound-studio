@@ -133,9 +133,16 @@ function FlowFile({
   );
 }
 export default function Builder() {
-  const [log, openLog] = useState(false);
+  const [log, openLog] = useState<"work-log" | "sources" | null>(null);
   useEffect(() => {
-    const sync = () => openLog(window.location.hash === "#work-log");
+    const sync = () =>
+      openLog(
+        window.location.hash === "#sources"
+          ? "sources"
+          : window.location.hash === "#work-log"
+            ? "work-log"
+            : null,
+      );
     sync();
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
@@ -271,7 +278,10 @@ export default function Builder() {
         <span className="slash">/</span>
         <span className="crumb">Agent builder</span>
         <div className="push line">
-          <button className="quiet wa-button" onClick={() => openLog(true)}>
+          <button
+            className="quiet wa-button"
+            onClick={() => openLog("work-log")}
+          >
             <History />
             Work log
           </button>
@@ -493,14 +503,16 @@ export default function Builder() {
       </div>
       {log && (
         <ActivityView
+          key={log}
+          sources={log === "sources"}
           close={() => {
-            if (window.location.hash === "#work-log")
+            if (["#work-log", "#sources"].includes(window.location.hash))
               history.replaceState(
                 null,
                 "",
                 window.location.pathname + window.location.search,
               );
-            openLog(false);
+            openLog(null);
           }}
         />
       )}

@@ -79,7 +79,7 @@ function activeRound(book: Book, context: Context) {
   const snapshot = book.snapshot(campaign);
   const present = new Set(state!.present);
   const visible = book
-    .inspect(campaign, snapshot)
+    .inspect(campaign, snapshot, context.clock())
     .filter((row) => row.draft && row.arm && present.has(row.companyId));
   const rows = new Map(snapshot.rows.map((row) => [row.id, row]));
   const progress = book.research.progress(campaign);
@@ -88,7 +88,7 @@ function activeRound(book: Book, context: Context) {
     const company = item.companyId;
     const arm = assignArm(campaign, company);
     const selected = arm === "A" ? a : b;
-    const row = rows.get(company)!;
+    const row = { ...rows.get(company)!, evidence: item.evidence };
     const agents = item.path
       .map((id) => selected.nodes.get(id)!)
       .filter((n) => n.kind === "agent");
@@ -101,11 +101,15 @@ function activeRound(book: Book, context: Context) {
       )
     )
       throw Error("Assigned route exceeds the mission permissions.");
-    const source = { ...snapshot, rows: [row] };
+    const source = {
+      ...snapshot,
+      asOf: config.discovery ? state!.lastCheck! : snapshot.asOf,
+      rows: [row],
+    };
     const expires = Math.min(
       closes,
       Math.min(
-        Date.parse(snapshot.asOf),
+        Date.parse(source.asOf),
         ...Object.values(row.evidence).map((e) => Date.parse(e.observedAt)),
       ) +
         config.maxAgeHours * 3600000,
@@ -210,8 +214,8 @@ export async function dispatchOne(
   const usage = book.research.usage(day(context.clock()));
   for (const row of round.visible) {
     if (round.progress.has(row.companyId)) continue;
-    const { selected, source, current, work } = round.route(row);
-    if (!work.sessions) continue;
+    const { selected, source, current, work, expires } = round.route(row);
+    if (!work.sessions || expires <= context.clock().getTime()) continue;
     if (work.sessions + usage.used > budget.total) {
       limited ??= "mission limit";
       continue;

@@ -167,3 +167,32 @@ Every change starts with a ticket. A proposal records an idea and its acceptance
 
 - Show completed research, remaining work, withheld results and investigations by round alongside the experiment. Show the next check and daily priorities. Keep reports limited to aggregates and reject unsafe imports. Demonstrate two rounds and a reversal with fictional data.
 - Verify the work log on desktop and phone, including a local report snapshot, legacy reports, invalid input and unsaved edits. Compare the example against a fresh offline run.
+
+## OS-021 · Find hiring signals on approved employer boards
+
+**Selected.** Owner — Studio operator. Write paths TICKETS.md, docs/operator-goal.md, integrations/eve/{board*.ts,discovery*.ts,book.ts,cli.ts,cli.test.ts,supervise.ts,mission.ts,mission.test.ts,mission-report.ts,README.md} and ignored evidence/. Work on prototype/loop-preview. Preserve the draft-only boundary. Use scripted models, fictional responses and intercepted requests for verification. Do not access live boards, real leads or paid providers.
+
+- Read Greenhouse and Ashby snapshots from an operator-approved registry. Add a separately authorized read-only acquisition path with pinned board identities, durable cadence and call limits, bounded response sizes, timeout, cancellation, no redirects or data-driven hosts. Handle each board independently. Prevent stale results and duplicated retrieval during concurrent checks or restart.
+- Select matching roles deterministically by stable company and exact posting. Derive evidence from the listing, join independently dated suppression, policy, role, hiring owner and route evidence, and leave missing evidence unresolved. Keep the dates, sources and reasons in a private register. Separate employer outages, confirmed empty boards and real restrictions. Never reuse evidence for a different role. Recheck access to existing research and drafts after changes. Exercise transitions into the real mission planner and specialist queue with the scripted Eve model.
+- Support a one-shot check and recurring checks with supervision. Verify recovery, durable holds, fail-closed controls, permission isolation, duplicate handling and budgets. Document the workflow and remaining authorization requirements.
+
+## OS-022 · Explain where leads came from
+
+**Selected.** Owner — Studio editor. Write paths TICKETS.md, README.md, app/agents/{activity.ts,activity-view.tsx,activity.css,example-activity.json}, browser/preview.spec.ts, integrations/eve/{discovery*.ts,mission-report.ts,mission.ts,cli.ts,README.md} and ignored evidence/.
+
+- Show source coverage, distinct roles and account outcomes in the existing work log. Separate companies from postings. Show the first reason for each group that must wait and what to investigate. Let the operator see an aggregate example and open a local report. Exclude raw records, platform credentials and evidence text. Preserve original experiment reports and unsaved edits.
+- Verify that a generated report matches the operator counts on synthetic data, and verify the actual UI at desktop and phone sizes. Keep private examples and logs out of source control.
+
+## OS-023 · Revalidate assigned research after a board refresh
+
+**Selected.** Owner — Studio operator. Write paths TICKETS.md, integrations/eve/{book.ts,queue.ts,mission.ts,mission-report.ts,supervise.ts,discovery*.ts,README.md} and ignored evidence/. Apply only on the isolated preview.
+
+- Revalidate the exact listing, recipient and route against current dated evidence without mutating experiment assignments or disclosing stale results. Supply fresh evidence to pending agents, withhold changed rows and skip expired queue heads. A source outage must remain distinct from a permanent block.
+- Exercise renewal beyond the original snapshot lifetime, changed evidence, suppression during a source outage, and recovery. No live data, transport or model calls.
+
+## OS-024 · Open the discovery drill directly from the agent builder
+
+**Selected.** Owner — Studio editor. Write paths TICKETS.md, README.md, app/agents/{activity-view.tsx,activity.css,page.tsx,example-boards.json}, browser/preview.spec.ts, integrations/eve/{discovery-drill.ts,discovery.test.ts,README.md} and ignored evidence/. Stay on the isolated preview.
+
+- Give the work log a direct link and a choice of two offline examples. Preserve the rollback drill and all unsaved work. Display the actual source counts produced by the board-to-Eve drill, including what happens to accounts without a matched role. Store only the validated aggregate example.
+- Compare the shipped example to a fresh run. Verify navigation and source counts on desktop and phone with a headless browser.

@@ -30,6 +30,60 @@ export const actions = {
   new: "Waiting for the first check.",
 } as const;
 const n = z.int().nonnegative().max(100000000);
+export const discoverySummary = z
+  .strictObject({
+    boards: n,
+    healthy: n,
+    failed: n,
+    stale: n,
+    missing: n,
+    postings: n,
+    ignored: n,
+    duplicates: n,
+    matching: n,
+    companies: n,
+    unavailable: n,
+    empty: n,
+    unmatched: n,
+    matched: n,
+    eligible: n,
+    held: n,
+    research: n,
+    excluded: n,
+    reasons: z.strictObject({
+      hold: n,
+      policy: n,
+      signal: n,
+      fresh: n,
+      live: n,
+      uk: n,
+      code: n,
+      team: n,
+      owner: n,
+      proof: n,
+      route: n,
+      generic: n,
+      url: n,
+      conflict: n,
+      copy: n,
+      segment: n,
+    }),
+  })
+  .refine(
+    (v) =>
+      v.boards === v.healthy + v.failed + v.stale + v.missing &&
+      v.matching <= v.postings &&
+      v.matched <= v.matching &&
+      v.companies <= v.boards &&
+      v.companies - v.unavailable <= v.healthy &&
+      v.unavailable <= v.boards - v.healthy &&
+      (v.healthy > 0 || v.postings + v.duplicates + v.ignored === 0) &&
+      v.companies === v.unavailable + v.empty + v.unmatched + v.matched &&
+      v.matched === v.eligible + v.held + v.research + v.excluded &&
+      v.research + v.excluded + v.held ===
+        Object.values(v.reasons).reduce((a, b) => a + b, 0),
+  );
+export type DiscoverySummary = z.infer<typeof discoverySummary>;
 const revision = z.string().regex(/^[a-f0-9]{10}$/);
 const arm = z
   .strictObject({
@@ -110,6 +164,7 @@ export const activitySchema = z
     phase,
     baseline: revision,
     sessions: n,
+    discovery: discoverySummary.optional(),
     allowance: allowance.optional(),
     rounds: z.array(round).max(100),
     work: z

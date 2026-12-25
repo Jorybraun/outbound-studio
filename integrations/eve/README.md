@@ -55,10 +55,10 @@ Open [Work log](http://127.0.0.1:4179/agents.html#work-log) in the independent p
 
 ### Inputs and authority
 
-Use a private directory outside the checkout with three ordinary JSON files. The command reads only these named inputs. A valid configuration is required at startup. The first cycle pins its contents to the workspace. Keep stable IDs and use a single workspace for the same pool of companies so suppression history stays together.
+Use a private directory outside the checkout. The default feed uses three JSON files. To monitor employer boards, use the [discovery inputs](#discover-hiring-signals) instead. A valid configuration is required at startup. The first cycle pins its contents to the workspace. Keep stable IDs and use a single workspace for the same pool of companies so suppression history stays together.
 
 1. **mission.json** holds the operating instructions. The example below uses an unconfigured model placeholder. Choose an approved model before creating a workspace intended for paid planning.
-2. **signals.json** holds a `studio.cohort/v1` snapshot in the [record format](../../app/agents/records.ts). Supply the current company, opening, segment, owner when verified and every check with a source, status and UTC observation time. The supervisor does not fetch leads. Replace the file atomically when new companies arrive. Duplicate identical rows collapse to one ID. Conflicting rows or ambiguous columns suspend work. Only the designated opening field can use an approved alias. A blocked hold suppresses the company. Failed checks on previously assigned companies also suspend their drafts.
+2. **signals.json** holds a `studio.cohort/v1` snapshot in the [record format](../../app/agents/records.ts). Supply the current company, opening, segment, owner when verified and every check with a source, status and UTC observation time. This file mode uses supplied leads only. Replace the file atomically when new companies arrive. Duplicate identical rows collapse to one ID. Conflicting rows or ambiguous columns suspend work. Only the designated opening field can use an approved alias. A blocked hold suppresses the company. Failed checks on previously assigned companies also suspend their drafts.
 3. **observations.json** starts as `[]`. Supply an array of objects with `campaign` set to the experiment ID and `receipts` set to the array described under **Cohorts, results and the work log**. Record only confirmed events. Repeated receipts are idempotent. A conflicting batch is rejected atomically. Other valid batches are still evaluated. Fix a rejected batch and resubmit any holds in it.
 
 ```json
@@ -112,7 +112,7 @@ Each reservation binds the workspace, experiment, frozen company record, assigne
 
 The worker reserves one session per agent on the assigned path before making any calls. The full reservation counts even after a failure. The daily boundary is midnight UTC. A long path can wait while a shorter path fits. Check exposure by arm before interpreting results. After three failures or interruptions in a day, new reservations wait until the following UTC day. Each chain has four minutes to finish. An ambiguous interruption, including an expired lease after a crash, requires investigation and is never automatically replayed. Cancellation cannot recall data already disclosed or guarantee that a provider stopped billing. Session limits cannot guarantee a dollar cap.
 
-**Open a research packet** with `npm run --silent studio -- packets /path/to/mission.json` to list available company IDs. Append a company ID to read its assigned revision, evidence, agent notes and exact draft for manual review. This command checks all three mission files. Rerun the controller after an input change. The latest check must be within two hours. A hold, prior contact, changed record, closed window, pause or withdrawn result withholds access. Private notes remain in the local plaintext database. Do not share the output.
+**Open a research packet** with `npm run --silent studio -- packets /path/to/mission.json` to list available company IDs. Append a company ID to read its assigned revision, evidence, agent notes and exact draft for manual review. This command checks the mission inputs. Rerun the controller after an input change. The latest check must be within two hours. A hold, prior contact, changed record, closed window, pause or withdrawn result withholds access. Private notes remain in the local plaintext database. Do not share the output.
 
 **Inspect the queue** in the work log by opening a new aggregate report and expanding **Agent research**. Pending counts eligible unprocessed rows with an agent route at the last check. Available counts completed packets still eligible for review at that check. Withheld counts completed packets no longer available. Failed or interrupted jobs retain the original reservation. Use `history --workspace research-example` to investigate job and step events. Reports exclude individual notes. The offline drill executes one three-agent sample per round. All experiment outcomes in the drill are fictional.
 
@@ -121,6 +121,68 @@ The worker reserves one session per agent on the assigned path before making any
 The controller reserves a timed lease, verifies the graph and stores its assignment, normalized snapshot and trial pointer in one SQLite transaction. It checks source changes again at registration. Assigned IDs cannot re-enter subsequent mission cohorts. Each arm needs at least 30 companies. A proposed change must preserve the entire eligible population, all required gates, the draft-only review boundary and the configured tool limits.
 
 At the fixed close, an observed winner can become the next control only when both arms have at least 80% recorded contact coverage. The controller keeps the original control after an inconclusive result with adequate coverage and zero recorded harms. It preserves the uncertainty in the next model context. Otherwise it pauses for investigation. It never treats a simulation as an observed sale. A changed prior result revokes the lesson, restores that experiment’s control as the baseline and suspends dependent drafts. Inspect and resolve the evidence before proceeding. The current controller does not automatically resume a revoked sequence.
+
+## Discover hiring signals
+
+Open [Source example](http://127.0.0.1:4179/agents.html#sources) or run `npm run --silent studio -- discovery-report`. This offline drill feeds 1,200 fictional employers through the board parsers, qualification checks, experiment planner and research queue. The three scripted agents work on one eligible company. Only counts and the limited work log enter the example report. The exact [fixture and command](discovery-drill.ts) show how to assemble the files.
+
+### Start with files
+
+Use a new named workspace and the mission fields above. Keep `source` and `observations.json`. Add the following `discovery` field at the top level of the mission. Choose stable IDs and register each employer and board once. Title phrases match whole words in priority order.
+
+```json
+{
+  "discovery": {
+    "input": {"mode": "snapshots"},
+    "titles": ["forward deployed engineer", "deployment engineer"],
+    "targets": [{
+      "id": "firm-0", "company": "Sample Systems", "segment": "Early team",
+      "boards": [{"provider": "greenhouse", "board": "fictional-0"}]
+    }]
+  }
+}
+```
+
+Replace `signals.json` with these two files in the mission directory. Use fresh UTC observation times. This example records an empty board on the indicated date.
+
+```json
+{
+  "format": "studio.boards/v1",
+  "boards": [{
+    "provider": "greenhouse", "board": "fictional-0",
+    "at": "2026-01-02T00:00:00Z", "data": {"jobs": []}
+  }]
+}
+```
+
+Save that as **board-snapshots.json**. Each `data` value holds the original JSON response from the [Greenhouse Job Board API](https://docs.greenhouse.io/job-board.html) or [Ashby Job Postings API](https://developers.ashbyhq.com/docs/public-job-posting-api). Supply content for Greenhouse jobs. The operator skips prospect posts and unlisted Ashby roles, collapses identical listings on a board and rejects inconsistent or incomplete responses. An unavailable board leaves that employer unresolved. An empty board means the read succeeded.
+
+Start **hiring-evidence.json** with `{"format":"studio.hiring-evidence/v1","accounts":[]}`. This is enough to inspect the postings. A job title alone cannot qualify a person.
+
+```sh
+npm run --silent studio -- sources /path/to/mission.json
+npm run --silent studio -- cycle /path/to/mission.json
+npm run --silent studio -- leads /path/to/mission.json
+npm run --silent studio -- leads /path/to/mission.json firm-0
+```
+
+**Sources** prints registry counts, filters, limits and the mission fingerprint. **Cycle** saves current decisions. **Leads** shows the private company sheet with the first stop and next action. Supply one ID to see matching postings, their evidence and recent decision history. Save a fresh aggregate `report` to view the results in **Work log**. Keep the sheet, source files, local database and raw results private.
+
+### Document a person and a role
+
+In [the evidence schema](discovery.ts), each account uses the registry `id`. Attach dated `suppression` and `supplier` checks with `status` of `clear` or `blocked`, an HTTPS `source` and a UTC `at`. Each entry in `reviews` uses the exact `posting` fingerprint from **Leads** and a UTC `checkedAt`. A content change requires a new review.
+
+- Record UK eligibility in `uk` (`yes`, `no` or `unknown`) when the board location needs clarification. Provide an exact 24–700 character passage about building customer software in `customerCodeQuote`, plus the hiring `team` and named `owner`.
+- Supply dated `proof` entries with `publisher`, `source` and `at`. At least two current entries need distinct publisher IDs and hosts. Reviewers must confirm that these sources actually establish responsibility. The operator checks structure and dates and never opens evidence links.
+- A dated `route` has the same `source` and `at` fields, `recipient` equal to the owner, `kind` of `email` or `linkedin`, and boolean `permitted` and `direct` fields. Both must be true. Record `conflict` as `cleared` only after resolving contradictions. Contact permission never authorizes delivery through Studio.
+
+A company contributes at most one candidate to a round. The operator prefers the best-supported match, then the title order, then the stable posting fingerprint. It rechecks source freshness and the assigned role, owner and route before exposing an existing packet. An outage withholds the result until the same evidence is valid again. A saved suppression survives a refresh.
+
+### Optional public board reads
+
+Only after approval, configure a new mission with a reviewed employer registry and an input such as `{"mode":"public","refreshHours":3,"daily":5,"total":50}`. This mode uses a SQLite cache in place of **board-snapshots.json**. Keep the other files. Review the exact mission and the fingerprint from **Sources**. To authorize those reads for one invocation, append `--allow-boards <fingerprint>` to **cycle** or **supervise**. Without the grant the operator can inspect cached results only. A changed mission invalidates the grant.
+
+Requests are read-only, use fixed provider hosts, reject redirects and count against daily UTC and lifetime limits before dispatch. A cycle attempts up to three due boards. Supervision can continue in batches while the process stays open. A failed refresh invalidates the previous reading. Planning and specialist permissions remain separate. This integration monitors known employers. Finding new employers, independently verifying people and running a scheduled service still require additional work. The local checks use intercepted responses and provide no live provider evidence.
 
 ## Optional adapter for an existing Eve project
 

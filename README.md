@@ -16,6 +16,8 @@ Use **Test flow** to inspect the exact fields an enabled tool exposes for a fict
 
 ## Inspect Eve’s work
 
+[Source example](http://127.0.0.1:4179/agents.html#sources) shows how 2,175 fictional postings become 975 matched companies and 225 eligible for review. See which boards failed, which employers need evidence and what the agents completed. The [operator guide](integrations/eve/README.md#discover-hiring-signals) explains the private company sheet, local snapshots and separately authorized reads of registered Greenhouse and Ashby boards.
+
 In [Work log](http://127.0.0.1:4179/agents.html#work-log), compare two fictional rounds and inspect a rollback after a late opt-out. Open a local activity report to inspect a different snapshot. Contact records, raw prompts and drafts stay out of the report.
 
 The [standing mission instructions](integrations/eve/README.md#run-a-standing-mission) cover local input files, outcome monitoring, planning limits, suppressed drafts, the offline drill and isolated source repairs. The supervisor runs only while explicitly started. Its default mode makes no paid model calls.

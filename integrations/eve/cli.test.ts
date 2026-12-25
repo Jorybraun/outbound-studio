@@ -61,6 +61,10 @@ test("CLI moves a saved flow through offline Eve, static review and restart with
     () => run("cycle", "mission.json", "--allow-specialists", "mission"),
     /Specialist dispatch requires/,
   );
+  assert.throws(
+    () => run("cycle", "mission.json", "--allow-boards", "all"),
+    /Use a registry fingerprint/,
+  );
   const result = run("demo");
   assert.equal(result.execution.decision.status, "review");
   assert.equal(result.execution.notes.length, 3);

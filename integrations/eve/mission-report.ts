@@ -90,7 +90,13 @@ function snapshot(book: Book, mode: Activity["mode"]) {
     const intake = book.intake(plan.id);
     const visible =
       state.phase === "observing" && i === state.results.length - 1
-        ? book.inspect(plan.id, book.snapshot(plan.id)).filter((r) => r.draft)
+        ? book
+            .inspect(
+              plan.id,
+              book.snapshot(plan.id),
+              new Date(saved.lastCheck!),
+            )
+            .filter((r) => r.draft)
         : [];
     const progress = book.research.progress(plan.id);
     const research = {
@@ -146,6 +152,7 @@ function snapshot(book: Book, mode: Activity["mode"]) {
     phase: state.phase,
     baseline: compact(state.baseline),
     sessions: state.sessions,
+    ...(state.discovery ? { discovery: state.discovery } : {}),
     ...(state.specialistSessions
       ? { allowance: { ...state.specialistSessions, used, usedToday } }
       : {}),
