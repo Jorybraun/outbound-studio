@@ -1250,3 +1250,240 @@ test("trace a rolled-back recovery, reject invalid checks and preserve an unsave
   );
   await button(page, "Discard").click();
 });
+
+test("a revised step resumes research while the earlier packets stay withdrawn", async ({
+  page,
+}) => {
+  await page.goto("/agents.html#rewrite");
+  const log = page.getByRole("dialog", { name: "Operator work log" });
+  const queue = log.getByRole("region", { name: "Research queue" });
+  const edit = log.getByRole("region", { name: "Revised step" });
+  const earlier = edit
+    .locator("summary")
+    .filter({ hasText: "Earlier response rule" });
+  async function verifyRewrite() {
+    await expect(log).toContainText("Eve revised step 2 and resumed research");
+    await expect(log).toContainText("Revision active");
+    await expect(queue).toContainText("160 eligible companies · 2 failed");
+    await expect(queue.locator("dt")).toHaveText([
+      "For manual review",
+      "Pending",
+      "Isolated",
+    ]);
+    await expect(queue.locator("dd")).toHaveText(["2", "154", "0"]);
+    await expect(edit).toContainText("2 earlier packets withdrawn");
+    await expect(edit).toContainText(/Revision [a-f0-9]{10}/);
+    await expect(edit).toContainText("Hiring owner tool");
+    await expect(edit).toContainText("verified owner and source");
+    await expect(edit.locator(":scope > dl dd")).toHaveText([
+      "2 of 2",
+      "2 of 2",
+      "2",
+    ]);
+    await expect(log).toContainText(
+      "Revision sessions reserved · 5 of 5 today · 5 of 10 total",
+    );
+    await expect(log).not.toContainText("Keep this step isolated");
+    await expect(log.locator(".wa-conclusion")).toContainText(
+      "cannot be promoted",
+    );
+    for (const region of [".wa-scroller", "footer"]) {
+      expect(
+        await log
+          .locator(region)
+          .evaluate((d) => d.scrollWidth <= d.clientWidth),
+      ).toBe(true);
+    }
+  }
+  await expect(log).toContainText("Offline example");
+  await expect(log).toContainText("fictional companies and scripted replies");
+  await verifyRewrite();
+  await page.screenshot({ path: "evidence/rewrite.png" });
+  await earlier.click();
+  await expect(
+    edit.getByRole("list", { name: "Recovery timeline" }),
+  ).toContainText("Rolled back");
+  await expect(edit).toContainText("exceeded 2,000 characters");
+  await earlier.click();
+  await button(page, "Recovery example").click();
+  await expect(edit).toHaveCount(0);
+  await expect(log).toContainText("156 companies are waiting");
+  await button(page, "Close work log").click();
+  await page.getByLabel("Agent name").fill("Unsaved step revision");
+  await button(page, "Work log").click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button(page, "Rewrite example").click();
+  await expect(page).toHaveURL(/#rewrite$/);
+  await verifyRewrite();
+  await expect(edit.locator(":scope > dl")).toBeInViewport();
+  await page.screenshot({ path: "evidence/rewrite-phone.png" });
+
+  const file =
+    process.env.STUDIO_TEST_REWRITE === "1"
+      ? "evidence/rewrite-report.json"
+      : "app/agents/example-rewrite.json";
+  const snapshot = JSON.parse(readFileSync(file, "utf8"));
+  async function load(report: unknown) {
+    await page.getByLabel("Open activity report").setInputFiles({
+      name: "rewrite.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(report)),
+    });
+  }
+  await load(snapshot);
+  await expect(button(page, "Show example")).toBeVisible();
+  await expect(log).toContainText(
+    snapshot.mode === "example" ? "Offline example" : "Local snapshot",
+  );
+  await verifyRewrite();
+  await load({ ...snapshot, mode: "local" });
+  await expect(log).toContainText("Local snapshot");
+  await expect(log).not.toContainText("scripted replies");
+  const invalid = structuredClone(snapshot);
+  invalid.recovery.rewrites.cases[0].passed = 1;
+  await load(invalid);
+  await expect(log.getByRole("alert")).toContainText("unchanged");
+  await expect(log).toContainText("Local snapshot");
+  await verifyRewrite();
+  await button(page, "Show example").click();
+  await expect(queue).toHaveCount(0);
+  await button(page, "Close work log").click();
+  await expect(page).toHaveURL(/agents\.html$/);
+  await expect(page.getByLabel("Agent name")).toHaveValue(
+    "Unsaved step revision",
+  );
+  await button(page, "Discard").click();
+});
+
+test("inspect the exact step instruction and clear private details when changing reports", async ({
+  page,
+}) => {
+  await page.goto("/agents.html#rewrite");
+  const log = page.getByRole("dialog", { name: "Operator work log" });
+  const step = log.getByRole("region", { name: "Revised step" });
+  const summary = step
+    .locator("summary")
+    .filter({ hasText: "Inspect instruction change" });
+  const comparison = step.getByRole("region", {
+    name: "Instruction comparison",
+  });
+  const privateFile = page.getByLabel("Open private edit");
+  const addition = "Check which team the hiring owner represents.";
+  async function expand() {
+    await expect(summary).toBeVisible();
+    if (
+      !(await summary.evaluate((s) => s.parentElement?.hasAttribute("open")))
+    ) {
+      await summary.click();
+    }
+  }
+  async function verifyComparison() {
+    await expect(comparison).toBeVisible();
+    for (const text of [
+      "Map the team",
+      "Use the role brief",
+      "Team brief",
+      "Hiring owner",
+      "Company profile",
+      addition,
+      "observedAt",
+    ]) {
+      await expect(comparison).toContainText(text);
+    }
+    expect(
+      await comparison.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+    expect(
+      await log
+        .locator(".wa-scroller")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+  }
+  async function capture(path: string) {
+    await verifyComparison();
+    await comparison.evaluate((el) =>
+      el.scrollIntoView({ block: "center", behavior: "instant" }),
+    );
+    await expect(comparison).toBeInViewport();
+    await page.screenshot({ path });
+  }
+  await expand();
+  await capture("evidence/instruction.png");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await capture("evidence/instruction-phone.png");
+  await button(page, "Close work log").click();
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const unsaved = "Unsaved instruction review";
+  await page.getByLabel("Agent name").fill(unsaved);
+  await button(page, "Work log").click();
+  const fresh = process.env.STUDIO_TEST_REWRITE === "1";
+  const report = readFileSync(
+    fresh ? "evidence/rewrite-report.json" : "app/agents/example-rewrite.json",
+    "utf8",
+  );
+  const matching = JSON.parse(
+    readFileSync(
+      fresh ? "evidence/step-edit.json" : "app/agents/example-edit.json",
+      "utf8",
+    ),
+  );
+  expect(report).not.toContain(addition);
+  expect(report).not.toContain("Use the role brief");
+  async function importReport() {
+    await page.getByLabel("Open activity report").setInputFiles({
+      name: "rewrite.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(report),
+    });
+    await expect(button(page, "Show example")).toBeVisible();
+    await expand();
+    await expect(privateFile).toHaveCount(1);
+    await expect(comparison).toHaveCount(0);
+    await expect(step).not.toContainText(addition);
+  }
+  async function importEdit(value: unknown) {
+    await privateFile.setInputFiles({
+      name: "step-edit.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(value)),
+    });
+  }
+  await importReport();
+  const altered = structuredClone(matching);
+  altered.edit.instruction = "Use a different source for every team.";
+  await importEdit(altered);
+  await expect(log.getByRole("alert")).toContainText("does not match");
+  await expect(comparison).toHaveCount(0);
+  await expect(step).not.toContainText(altered.edit.instruction);
+  await importEdit(matching);
+  await verifyComparison();
+  await expect(log.getByRole("alert")).toHaveCount(0);
+
+  await button(page, "Show example").click();
+  await expect(step).toHaveCount(0);
+  await importReport();
+  const changedGraph = structuredClone(matching);
+  const agent = changedGraph.workflow.nodes.find(
+    (node: { kind: string }) => node.kind === "agent",
+  );
+  agent.purpose = "Replace a saved agent purpose without approval.";
+  await importEdit(changedGraph);
+  await expect(log.getByRole("alert")).toContainText("does not match");
+  await expect(comparison).toHaveCount(0);
+  await expect(step).not.toContainText(agent.purpose);
+  await importEdit(matching);
+  await verifyComparison();
+  await button(page, "Close work log").click();
+  await expect(page.getByLabel("Agent name")).toHaveValue(unsaved);
+  expect(
+    await page.evaluate(
+      (text) =>
+        [localStorage, sessionStorage].some((storage) =>
+          Object.values(storage).some((value) => String(value).includes(text)),
+        ),
+      addition,
+    ),
+  ).toBe(false);
+  await button(page, "Discard").click();
+});

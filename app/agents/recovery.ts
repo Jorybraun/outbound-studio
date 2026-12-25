@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { rewrites } from "./rewrite";
 
 // Only bounded counts, statuses and opaque keys cross the work-log boundary.
 export const fault = z.enum(["long", "empty", "tool", "runtime"]);
@@ -87,6 +88,7 @@ export const recoverySchema = z
     total: quota,
     used: quota,
     usedToday: quota,
+    rewrites: rewrites.optional(),
     cases: z.array(incident).max(40),
     events: z.array(event).max(240),
   })
@@ -102,6 +104,24 @@ export const recoverySchema = z
       new Set(r.cases.map((c) => c.id)).size !== r.cases.length
     )
       return false;
+    for (const edit of r.rewrites?.cases ?? []) {
+      const c = r.cases.find((v) => v.id === edit.id);
+      if (
+        !c ||
+        (c.cause !== "long" && c.cause !== "empty") ||
+        c.rule === "none"
+      )
+        return false;
+      if (
+        c.state === "stopped"
+          ? edit.state !== "stopped"
+          : !(
+              (c.state === "rolled back" && c.reason === "regression") ||
+              (c.state === "blocked" && c.reason === "inconclusive")
+            )
+      )
+        return false;
+    }
     let tests = 0;
     const transitions: Record<string, string[]> = {
       start: ["isolated", "blocked"],

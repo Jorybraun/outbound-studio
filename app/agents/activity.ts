@@ -236,13 +236,19 @@ export const activitySchema = z
         !v.allowance ||
         v.recovery.cases.some((c) => {
           const t = v.rounds[c.round - 1];
+          const edit = v.recovery?.rewrites?.cases.find((e) => e.id === c.id);
+          const used = c.successes + (edit?.successes ?? 0);
+          const withheld =
+            (["rolled back", "stopped"].includes(c.state) ? c.successes : 0) +
+            (edit && ["stopped", "rolled back"].includes(edit.state)
+              ? edit.successes
+              : 0);
           return (
             !t?.research ||
             t.selection !== "none" ||
             !["pending", "inconclusive"].includes(t.decision) ||
-            c.successes > t.research.completed ||
-            (["rolled back", "stopped"].includes(c.state) &&
-              c.successes > t.research.completed - t.research.available) ||
+            used > t.research.completed ||
+            withheld > t.research.completed - t.research.available ||
             !t.research.failed
           );
         }))

@@ -1,3 +1,4 @@
+import { verifyCitation, type Edit } from "./rewrite-program";
 import type { Fault, Rule } from "../../app/agents/recovery";
 import { runBounded, closeBounded } from "./queue-runtime";
 import { projections } from "../../app/agents/records";
@@ -13,6 +14,7 @@ type Options = {
   model: string | EveLanguageModel;
   signal?: AbortSignal;
   rule?: Rule;
+  proof?: Edit["tool"];
   onEvent?: (event: { action: string; tool?: string; cause?: Fault }) => void;
 };
 const handoff = z.strictObject({
@@ -143,6 +145,13 @@ export async function runSpecialist(
           ? "long"
           : "empty";
       throw Error("Specialist returned an empty or oversized result.");
+    }
+    if (
+      options.proof &&
+      !verifyCitation(options.proof, lead, called, output.data.value)
+    ) {
+      cause = "tool";
+      throw Error("Missing or inconsistent source for the revised agent.");
     }
     options.onEvent?.({ action: "completed" });
     return { ...output.data, called };

@@ -232,3 +232,25 @@ Every change starts with a ticket. A proposal records an idea and its acceptance
 
 - Explain which step failed, how Eve checked the change, how many new records it helped, whether it was withdrawn and what needs human attention. Show the separate allowance. Keep details aggregated and preserve unsaved editor changes. Distinguish a fictional simulation from a local report.
 - Verify the full sequence with a new offline drill. Match the included example to actual output, reject impossible reports, check desktop and phone layouts and exercise UI import with a fresh report. No browser actions may start workers or model calls.
+
+## OS-030 · Let Eve repair a specialist after a response rule fails
+
+**Selected.** Owner — Studio operator. Write paths TICKETS.md, README.md, docs/operator-goal.md, integrations/eve/{README.md,book.ts,cli.ts,cli.test.ts,mission.ts,operator.ts,queue.ts,mission-report.ts,specialist.ts,recovery-store.ts,recovery-probe.ts,rewrite*.ts}, app/agents/{recovery.ts,activity.ts,rewrite.ts,example-rewrite.json} and ignored evidence/. Local prototype/loop-preview only.
+
+- For an explicitly delegated mission with a separate allowance and host permission, let Eve inspect redacted incidents, scoped history, step instructions and platform requirements after a failed response rule. Author a versioned, inspectable change to just that step in the graph. Keep original drafts, permissions, tool sets, handoffs, assignments and stops immutable. Keep the exact revision in the private database. No generated code execution, live calls, messaging or deployment.
+- Require two matched reproductions and two independently verified corrections using the actual allowed tool, matching field and source. Try the edit on the next eligible company and keep the edit only after a complete packet. Withdraw its packets if it fails or is stopped. Earlier withdrawals remain withdrawn. Never automatically retry failed companies. Fence stale changes, interrupted work and concurrent workers. Retain scoped failures across restarts. Do not promote contaminated rounds.
+- Exercise a complete local rehearsal with embedded Eve and scripted replies. Verify a second failure, stop control, holds, authoring limits, edited flow inspection, rejected evidence, scope, privacy and the work log. Compare the built-in report with the CLI.
+
+## OS-031 · Show the revised step and what resumed in the existing work log
+
+**Selected.** Owner — Studio editor. Write paths TICKETS.md, app/agents/{activity-view.tsx,activity.css,recovery-view.tsx,rewrite-view.tsx,page.tsx}, browser/preview.spec.ts and ignored evidence/.
+
+- In the work log, show when a failed response rule led to a revised step. Identify the evidence required, result of the tests, packets withdrawn under the original rule, packets produced since the edit, and the remaining queue. Include a deep link and keep normal reports, the editor and unsaved changes intact. Keep raw agent text and contact data private.
+- Check desktop and phone, a fresh CLI report import, rejected contradictions, and original examples. No worker, model or external calls from the browser.
+
+## OS-032 · Inspect the exact instruction Eve added
+
+**Selected.** Owner — Studio editor and operator. Write paths TICKETS.md, README.md, integrations/eve/{README.md,cli.ts,cli.test.ts,rewrite*.ts}, app/agents/{rewrite.ts,rewrite-view.tsx,inspect-edit.tsx,activity.css,activity-view.tsx,recovery-view.tsx,example-edit.json}, browser/preview.spec.ts and ignored evidence/.
+
+- Open the previous purpose, added instruction, evidence requirement and retained tools in context. Use an exact offline export for the built-in example. Keep the aggregate report free of instructions. For a local case accept a separate private inspection file in memory only. Validate its case, workflow revisions, scope, guardrails and single-step change before showing it. Reject altered graphs and mismatched reports. Never execute the input, replace the open workflow or store private details in browser storage.
+- Verify with a fresh offline CLI export and in-browser checks of a matching file, invalid changes, switching reports, a phone and an unsaved edit.

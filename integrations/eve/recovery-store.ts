@@ -1,3 +1,4 @@
+import { RewriteStore, type Revision } from "./rewrite-store";
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { Specialist } from "../../app/agents/contract";
@@ -59,6 +60,7 @@ type Saved = Target & {
   day?: string;
   lease?: string;
   expires?: number;
+  regression?: Fault;
 };
 export type Proposed = {
   rule: Rule | "none";
@@ -75,11 +77,13 @@ const currentRule = (c?: Saved) =>
 // Single-writer transitions share the research reservation/settlement transaction.
 // Only enumerated guidance is executable. Model text never enters this ledger.
 export class RecoveryStore {
+  readonly rewrites: RewriteStore;
   constructor(
     private db: DatabaseSync,
     private workspace: string,
     private atomic: <T>(run: () => T) => T,
   ) {
+    this.rewrites = new RewriteStore(db, workspace, atomic);
     db.exec(`
      CREATE TABLE IF NOT EXISTS recovery_cases(
        workspace TEXT, key TEXT,campaign TEXT,scope TEXT, state TEXT,day TEXT, payload TEXT,
@@ -164,10 +168,10 @@ export class RecoveryStore {
       usedToday: slots * Number(r.today),
     };
   }
-  summary(budget: Limits, at: string) {
+  summary(budget: Limits, at: string, rewriteBudget?: Limits) {
     const rows = this.db
       .prepare(
-        `SELECT payload FROM recovery_cases WHERE workspace=? ORDER BY rowid DESC LIMIT 40`,
+        `SELECT key,payload FROM recovery_cases WHERE workspace=? ORDER BY rowid DESC LIMIT 40`,
       )
       .all(this.workspace);
     const cases = rows.map((r) => this.decode(r.payload).view);
@@ -185,6 +189,15 @@ export class RecoveryStore {
     return recoverySchema.parse({
       ...budget,
       ...this.usage(isoDay(at)),
+      ...(rewriteBudget
+        ? {
+            rewrites: this.rewrites.summary(
+              rewriteBudget,
+              at,
+              rows.map((r) => String(r.key)),
+            ),
+          }
+        : {}),
       cases,
       events,
     });
@@ -218,15 +231,16 @@ export class RecoveryStore {
       .get(this.workspace, campaign);
   }
   withdrawn(campaign: string) {
-    return new Set(
-      this.db
+    return new Set([
+      ...this.rewrites.withdrawn(campaign),
+      ...this.db
         .prepare(
           `SELECT u.company FROM recovery_use u LEFT JOIN recovery_cases c ON u.workspace=c.workspace AND u.key=c.key
     WHERE u.workspace=? AND u.campaign=? AND (c.state IS NULL OR c.state!='active')`,
         )
         .all(this.workspace, campaign)
         .map((r) => String(r.company)),
-    );
+    ]);
   }
   stop(id: string, at: string) {
     return this.atomic(() => {
@@ -237,12 +251,14 @@ export class RecoveryStore {
         .all(this.workspace, id);
       if (rows.length !== 1) throw Error("Choose an unambiguous case ID.");
       const c = this.decode(rows[0].payload);
+      this.rewrites.stop(c.key, at);
       if (c.view.state === "stopped") return c.view;
       return this.save(c, at, { state: "stopped", reason: "operator" }).view;
     });
   }
   // Book suspends the mission, jobs and recovery leases in one transaction.
   interrupt(at: string) {
+    this.rewrites.reconcile(at, true);
     const rows = this.db
       .prepare(
         `SELECT payload FROM recovery_cases c WHERE workspace=? AND
@@ -260,6 +276,7 @@ export class RecoveryStore {
   }
   reconcile(at: string) {
     this.atomic(() => {
+      this.rewrites.reconcile(at);
       const rows = this.db
         .prepare(
           "SELECT payload FROM recovery_cases WHERE workspace=? AND state IN ('testing','trial')",
@@ -285,15 +302,49 @@ export class RecoveryStore {
       }
     });
   }
+  private canEdit(c: Saved) {
+    const v = c.view;
+    if (v.rule === "none" || !["empty", "long"].includes(v.cause)) return false;
+    if (v.state === "blocked" && v.reason === "inconclusive") return true;
+    return (
+      v.state === "rolled back" &&
+      v.reason === "regression" &&
+      (c.regression === "empty" || c.regression === "long")
+    );
+  }
+  editable(key: string) {
+    const c = this.get(key);
+    return !!c && this.canEdit(c);
+  }
   route(path: Target[]) {
     const values = path.map((t) => this.get(t.key));
-    const stamp = digest(values);
-    const current = () => stamp === digest(path.map((t) => this.get(t.key)));
-    const blocked = values.find((c) => c && !currentRule(c));
+    const repairs = values.filter((c): c is Saved => !!c && !currentRule(c));
+    const revisions = () => repairs.map((c) => this.rewrites.get(c.key));
+    const changes = revisions();
+    const stamp = digest([values, changes]);
+    const current = () =>
+      stamp === digest([path.map((t) => this.get(t.key)), revisions()]);
+    const deployed = changes.filter(
+      (r): r is Revision => !!this.rewrites.applied(r),
+    );
+    const edits = new Map(deployed.map((c) => [c.target.agent, c.edit!]));
+    const blocked = repairs.find((c, i) => !this.rewrites.applied(changes[i]));
+    const editable =
+      blocked && !this.rewrites.get(blocked.key) && this.canEdit(blocked)
+        ? blocked
+        : undefined;
+    // An upstream specialist may be stopped during the paid synthetic tests.
+    // Ignore our own lease changes, but never a change to the required route.
+    const prefix = blocked ? path.slice(0, blocked.step - 1) : [];
+    const prefixSnapshot = () =>
+      digest(prefix.map((t) => [this.get(t.key), this.rewrites.get(t.key)]));
+    const before = prefixSnapshot();
+    const prerequisites = () => prefixSnapshot() === before;
     const pending = blocked?.view.state === "isolated" ? blocked : undefined;
     const applied = values.filter((c): c is Saved => !!currentRule(c));
     const rules = new Map(applied.map((c) => [c.agent, currentRule(c)!]));
     const bind = (claim: Claim) => {
+      for (const edit of deployed) this.rewrites.bind(edit, claim);
       for (const c of applied)
         this.db
           .prepare("INSERT INTO recovery_use VALUES (?,?,?,?,?)")
@@ -305,6 +356,8 @@ export class RecoveryStore {
       failure?: { step: string; cause: Fault },
     ) => {
       if (!current()) return;
+      for (const edit of deployed)
+        this.rewrites.finish(edit, outcome, at, failure?.step);
       for (const c of applied) {
         if (outcome === "completed")
           this.save(c, at, {
@@ -316,7 +369,7 @@ export class RecoveryStore {
           c.view.state === "trial" ||
           (failure?.step === c.agent && outcome === "failed")
         )
-          this.save(c, at, {
+          this.save({ ...c, regression: failure?.cause }, at, {
             state: "rolled back",
             reason:
               outcome === "failed" && failure?.step === c.agent
@@ -345,6 +398,10 @@ export class RecoveryStore {
     };
     return {
       pending,
+      editable,
+      prerequisites,
+      edits,
+      deployed,
       blocked: blocked?.key,
       restricted: applied[0]?.key,
       current,

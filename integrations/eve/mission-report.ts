@@ -1,6 +1,8 @@
 import { activitySchema, type Activity } from "../../app/agents/activity";
 import { Book } from "./book";
 import { status } from "./mission";
+import {validatedPacket} from "./queue";
+import {compile} from "./graph";
 import { targets } from "./recovery-store";
 
 const compact = (id: string) => id.slice(0, 10);
@@ -114,6 +116,7 @@ function snapshot(book: Book, mode: Activity["mode"]) {
       research[job.state]++;
       research.sessions += job.sessions;
     }
+    const arms=[compile(plan.baseline),compile(plan.candidate)];
     const specialists = [plan.baseline, plan.candidate].map(
       (g) =>
         new Map(
@@ -124,7 +127,7 @@ function snapshot(book: Book, mode: Activity["mode"]) {
     const blocked = new Map<string, boolean>();
     for (const row of visible) {
       const job = progress.get(row.companyId);
-      if (job?.state === "completed") research.available++;
+      if (job?.state === "completed" && validatedPacket(book,plan.id,row,arms[row.arm==="A"?0:1])) research.available++;
       if (job) continue;
       const byId = specialists[row.arm === "A" ? 0 : 1];
       const path = row.path.flatMap((id) => byId.get(id) ?? []);

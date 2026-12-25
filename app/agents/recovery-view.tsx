@@ -1,5 +1,7 @@
+import type { Activity } from "./activity";
 import { ChevronDown } from "lucide-react";
 import type { Incident, Recovery } from "./recovery";
+import { RewriteView } from "./rewrite-view";
 
 const failures = {
   long: "The response exceeded 2,000 characters.",
@@ -46,14 +48,21 @@ export function RecoveryView({
   data,
   date,
   waiting,
+  rounds,
+  example,
 }: {
+  rounds: Activity["rounds"];
+  example: boolean;
   data: Recovery;
   waiting: number;
   date: (iso: string) => string;
 }) {
-  const cases = [...data.cases].sort(
-    (a, b) => Date.parse(b.at) - Date.parse(a.at),
+  const revisions = new Map(
+    data.rewrites?.cases.map((edit) => [edit.id, edit] as const),
   );
+  const lastChange = (item: Incident) =>
+    Date.parse(revisions.get(item.id)?.at ?? item.at);
+  const cases = [...data.cases].sort((a, b) => lastChange(b) - lastChange(a));
   return (
     <section className="wa-recovery" aria-label="Agent recovery">
       <h4>Agent recovery</h4>
@@ -69,6 +78,20 @@ export function RecoveryView({
         </b>{" "}
         total
       </p>
+      {data.rewrites && (
+        <p className="wa-recovery-budget">
+          Revision sessions reserved ·{" "}
+          <b>
+            {count(data.rewrites.usedToday)} of {count(data.rewrites.daily)}
+          </b>{" "}
+          today
+          {" · "}
+          <b>
+            {count(data.rewrites.used)} of {count(data.rewrites.total)}
+          </b>{" "}
+          total
+        </p>
+      )}
       {waiting > 0 && (
         <p>
           <b>
@@ -83,15 +106,9 @@ export function RecoveryView({
         const history = data.events.filter((e) => e.id === item.id);
         const withdrawn =
           item.state === "rolled back" || item.state === "stopped";
-        return (
-          <details key={item.id} open={i === 0}>
-            <summary>
-              <span>
-                Round {item.round} · Step {item.step}
-              </span>
-              <span className="wa-badge push">{label(item.state)}</span>
-              <ChevronDown />
-            </summary>
+        const edit = revisions.get(item.id);
+        const original = (
+          <>
             <p>
               {failures[item.cause]} {rules[item.rule]}
             </p>
@@ -114,7 +131,7 @@ export function RecoveryView({
                     </dd>
                   </div>
                   <div>
-                    <dt>New packets</dt>
+                    <dt>{edit ? "Earlier packets" : "New packets"}</dt>
                     <dd>{count(item.successes)}</dd>
                   </div>
                 </dl>
@@ -128,17 +145,49 @@ export function RecoveryView({
                 </li>
               ))}
             </ol>
-            <div className="wa-recovery-next">
-              {withdrawn && item.successes > 0 && (
-                <b>
-                  {count(item.successes)}{" "}
-                  {item.successes === 1
-                    ? "packet withdrawn."
-                    : "packets withdrawn."}{" "}
-                </b>
-              )}
-              {nextStep(item)} <small>Case {item.id}</small>
-            </div>
+            {(!edit || (withdrawn && item.successes > 0)) && (
+              <div className="wa-recovery-next">
+                {withdrawn && item.successes > 0 && (
+                  <b>
+                    {count(item.successes)}{" "}
+                    {item.successes === 1
+                      ? "packet withdrawn."
+                      : "packets withdrawn."}{" "}
+                  </b>
+                )}
+                {!edit && (
+                  <>
+                    {nextStep(item)} <small>Case {item.id}</small>
+                  </>
+                )}
+              </div>
+            )}
+          </>
+        );
+        return (
+          <details key={item.id} open={i === 0}>
+            <summary>
+              <span>
+                Round {item.round} · Step {item.step}
+              </span>
+              <span className="wa-badge push">
+                {edit ? "Revision " + edit.state : label(item.state)}
+              </span>
+              <ChevronDown />
+            </summary>
+            {edit ? (
+              <RewriteView
+                edit={edit}
+                original={item}
+                date={date}
+                round={rounds[item.round - 1]}
+                example={example}
+              >
+                {original}
+              </RewriteView>
+            ) : (
+              original
+            )}
           </details>
         );
       })}

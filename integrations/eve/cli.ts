@@ -7,6 +7,8 @@ import { design, executeFlow } from "./operator";
 import { demo, demoSpecialist } from "./demo";
 import { permission } from "./queue";
 import { registry } from "./discovery-host";
+import { inspectEdit } from "./rewrite-probe";
+import { rewriteDrill, exampleInspection } from "./rewrite-drill";
 import { recoveryDrill } from "./recovery-drill";
 import { discoveryDrill } from "./discovery-drill";
 import { tryMission } from "./mission-example";
@@ -24,6 +26,10 @@ import { start } from "../../app/agents/chain";
 
 const help = `Local Outbound Studio operator
 
+  rewrite-example                      Inspect the fictional before and after graphs
+  rewrite-report                       Rehearse an evidence-backed step revision offline
+  inspect-edit <case-id> --workspace ID Print revised instructions, graph and status privately
+  --allow-rewrite                      Authorize step edits within the rewrite allowance
   recovery-report                      Reproduce, test and withdraw a response rule offline
   stop-repair <case-id> --workspace ID Withdraw a correction and isolate its route
   --allow-repair                       Allow paired tests under a separate mission budget
@@ -88,6 +94,7 @@ async function main() {
       "review-code": { type: "boolean" },
       "allow-model": { type: "boolean" },
       "allow-repair": { type: "boolean" },
+      "allow-rewrite": { type: "boolean" },
       "allow-boards": { type: "string" },
       "allow-specialists": { type: "string" },
       help: { type: "boolean" },
@@ -101,6 +108,9 @@ async function main() {
     "discovery-report": [0],
     "try-mission": [1],
     "recovery-report": [0],
+    "rewrite-report": [0],
+    "rewrite-example": [0],
+    "inspect-edit": [1],
     "stop-repair": [1],
     report: [0],
     cycle: [1],
@@ -142,7 +152,11 @@ async function main() {
     throw new UsageError(
       "Recovery requires cycle or supervise, --allow-model and --allow-specialists mission.",
     );
-  if (op === "stop-repair") {
+  if (values["allow-rewrite"] && !values["allow-repair"])
+    throw new UsageError(
+      "Step edits require --allow-repair and --allow-rewrite.",
+    );
+  if (op === "stop-repair" || op === "inspect-edit") {
     if (
       Object.keys(values).length !== 1 ||
       !values.workspace ||
@@ -152,6 +166,7 @@ async function main() {
       throw new UsageError("Supply a recovery case ID and --workspace.");
     const book = new Book(workspace.parse(values.workspace));
     try {
+      if (op === "inspect-edit") return print(inspectEdit(book, file));
       return print(book.recovery.stop(file, new Date().toISOString()));
     } finally {
       book.close();
@@ -224,12 +239,16 @@ async function main() {
     op === "drill" ||
     op === "drill-report" ||
     op === "discovery-report" ||
-    op === "recovery-report"
+    op === "recovery-report" ||
+    op === "rewrite-report" ||
+    op === "rewrite-example"
   ) {
     if (Object.keys(values).length)
       throw new UsageError(
         "Drill uses an isolated fixture workspace. Omit flags.",
       );
+    if (op === "rewrite-example") return print(await exampleInspection());
+    if (op === "rewrite-report") return print(await rewriteDrill());
     if (op === "recovery-report") return print(await recoveryDrill());
     if (op === "discovery-report") return print(await discoveryDrill());
     const example = await drill();
@@ -249,6 +268,10 @@ async function main() {
       throw new UsageError(
         "External reads require the matching public board registry fingerprint.",
       );
+    if (values["allow-rewrite"] && !config.rewriteSessions)
+      throw new UsageError(
+        "Set a rewrite allowance before authorizing step edits.",
+      );
     if (values["allow-repair"] && !config.repairSessions)
       throw new UsageError(
         "Set a repair session budget before authorizing recovery.",
@@ -267,7 +290,12 @@ async function main() {
       boards: readApproval ? { fingerprint: readApproval } : undefined,
       specialists:
         model && scope
-          ? { model, scope, repair: values["allow-repair"] }
+          ? {
+              model,
+              scope,
+              repair: values["allow-repair"],
+              rewrite: values["allow-rewrite"],
+            }
           : undefined,
     };
     try {

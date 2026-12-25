@@ -11,16 +11,20 @@ import example from "./example-activity.json";
 import { Rehearsal } from "./rehearsal";
 import { RecoveryView } from "./recovery-view";
 import recoveryExample from "./example-recovery.json";
+import rewriteExample from "./example-rewrite.json";
+import { ResearchQueue } from "./rewrite-view";
 import type { Graph } from "./contract";
 import boardExample from "./example-boards.json";
 const boardDemo = activitySchema.parse(boardExample);
 
 const demo = activitySchema.parse(example);
 const recoveryDemo = activitySchema.parse(recoveryExample);
+const rewriteDemo = activitySchema.parse(rewriteExample);
 const examples = {
   "work-log": { title: "Rollback", report: demo },
   sources: { title: "Source", report: boardDemo },
   recovery: { title: "Recovery", report: recoveryDemo },
+  rewrite: { title: "Rewrite", report: rewriteDemo },
 };
 const date = (iso: string | number) =>
   new Date(iso).toLocaleString("en-GB", {
@@ -277,16 +281,18 @@ function Priorities({ report }: { report: Activity }) {
   const priority =
     report.mode === "rehearsal"
       ? "Check the steps and tool access in Test flow before you use this workflow. This rehearsal did not measure buyer responses."
-      : report.recovery?.cases.length
-        ? "Review the affected steps. Never retry a failed or interrupted company. Keep any withdrawn packets out of review."
-        : report.phase === "lesson revoked"
-          ? "Review the corrected outcome before using the previous winner. Keep dependent drafts on hold."
-          : ready
-            ? "Review " +
-              num(ready) +
-              (ready === 1 ? " research packet." : " research packets.") +
-              " Check the evidence against the exact draft."
-            : "Recheck permissions, evidence dates and holds. Verify contact coverage and outcome attribution.";
+      : report.recovery?.rewrites?.cases.length && ready
+        ? "Review the available research against the exact draft. Keep earlier withdrawals in place and never retry a failed company."
+        : report.recovery?.cases.length
+          ? "Review the affected steps. Never retry a failed or interrupted company. Keep any withdrawn packets out of review."
+          : report.phase === "lesson revoked"
+            ? "Review the corrected outcome before using the previous winner. Keep dependent drafts on hold."
+            : ready
+              ? "Review " +
+                num(ready) +
+                (ready === 1 ? " research packet." : " research packets.") +
+                " Check the evidence against the exact draft."
+              : "Recheck permissions, evidence dates and holds. Verify contact coverage and outcome attribution.";
   const investigate = report.rounds.reduce(
     (sum, round) =>
       sum + (round.research?.failed ?? 0) + (round.research?.interrupted ?? 0),
@@ -485,14 +491,26 @@ export function ActivityView({
   const sample = report === demo || report === boardDemo,
     rehearsal = report.mode === "rehearsal",
     revoked = report.phase === "lesson revoked";
-  const builtIn = sample || report === recoveryDemo;
+  const builtIn = sample || report === recoveryDemo || report === rewriteDemo;
+  const edits = report.recovery?.rewrites?.cases;
+  const latest = report.rounds.at(-1);
+  const resumed =
+    report.phase === "observing" &&
+    report.recovery?.cases.find(
+      (item) =>
+        item.round === report.rounds.length &&
+        edits?.some((edit) => edit.id === item.id && edit.state === "active"),
+    );
   const rolledBack =
     report.mode === "example" &&
+    !edits?.length &&
     report.recovery?.cases.find((item) => item.state === "rolled back");
   const trial = report.rounds[selected];
   const hour = 3_600_000;
   const nextCheck = (Math.floor(Date.parse(report.checked) / hour) + 1) * hour;
+  const [generation, resetInspection] = useState(0);
   function replace(next: Activity) {
+    resetInspection((n) => n + 1);
     ref.current?.querySelector(".wa-scroller")?.scrollTo(0, 0);
     set(next);
     const changed = next.rounds.findIndex(
@@ -549,16 +567,18 @@ export function ActivityView({
           <h2>
             {rehearsal
               ? "Your workflow reached manual review"
-              : rolledBack
-                ? "Eve rolled back a change to step " + rolledBack.step
-                : sample && revoked
-                  ? "A late opt-out put the next round on hold"
-                  : sample && report.discovery
-                    ? num(report.discovery.eligible) +
-                      " companies qualify for review"
-                    : revoked
-                      ? "An earlier result changed"
-                      : report.phase}
+              : resumed
+                ? "Eve revised step " + resumed.step + " and resumed research"
+                : rolledBack
+                  ? "Eve rolled back a change to step " + rolledBack.step
+                  : sample && revoked
+                    ? "A late opt-out put the next round on hold"
+                    : sample && report.discovery
+                      ? num(report.discovery.eligible) +
+                        " companies qualify for review"
+                      : revoked
+                        ? "An earlier result changed"
+                        : report.phase}
           </h2>
           <p>
             {rehearsal
@@ -569,27 +589,40 @@ export function ActivityView({
                 " on one fictional company using scripted responses. The two draft versions were compared on " +
                 num(trial.intake.review) +
                 " eligible companies. Nothing was sent."
-              : rolledBack
-                ? "This fictional run shows how Eve tested a change and withdrew it. No paid calls or messages were made."
-                : sample && revoked
-                  ? "B produced more qualified replies. A later opt-out raised its opt-out rate above A’s, so Eve restored the original baseline and withheld the " +
-                    num(report.rounds[1].intake.review) +
-                    " drafts in round 2."
-                  : sample && report.discovery
-                    ? "From " +
-                      num(report.discovery.postings) +
-                      " fictional job postings, " +
-                      num(report.discovery.matched) +
-                      " companies matched the role criteria. One eligible company went through all three agents. Nothing was sent."
-                    : report.mode === "example"
-                      ? "This imported example uses fictional companies and outcomes. No live follow-up is scheduled."
-                      : actions[report.phase]}
+              : resumed
+                ? report.mode === "example"
+                  ? "Eve used fictional companies and scripted replies to test one change. Nothing was sent."
+                  : "Eve changed one step after a response rule failed. Earlier withdrawals remain in force. New packets require human review."
+                : rolledBack
+                  ? "This fictional run shows how Eve tested a change and withdrew it. No paid calls or messages were made."
+                  : sample && revoked
+                    ? "B produced more qualified replies. A later opt-out raised its opt-out rate above A’s, so Eve restored the original baseline and withheld the " +
+                      num(report.rounds[1].intake.review) +
+                      " drafts in round 2."
+                    : sample && report.discovery
+                      ? "From " +
+                        num(report.discovery.postings) +
+                        " fictional job postings, " +
+                        num(report.discovery.matched) +
+                        " companies matched the role criteria. One eligible company went through all three agents. Nothing was sent."
+                      : report.mode === "example"
+                        ? "This imported example uses fictional companies and outcomes. No live follow-up is scheduled."
+                        : actions[report.phase]}
           </p>
         </article>
         <div className="wa-columns">
           <section>
+            {!!edits?.length && latest && (
+              <ResearchQueue
+                round={latest}
+                roundNumber={report.rounds.length}
+              />
+            )}
             {report.recovery && (
               <RecoveryView
+                key={generation}
+                example={report === rewriteDemo}
+                rounds={report.rounds}
                 data={report.recovery}
                 date={date}
                 waiting={report.rounds.at(-1)?.research?.isolated ?? 0}

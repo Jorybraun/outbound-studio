@@ -155,14 +155,17 @@ function FlowFile({
   );
 }
 export default function Builder() {
-  const [log, openLog] = useState<"work-log" | "sources" | "recovery" | null>(
-    null,
-  );
+  const [log, openLog] = useState<
+    "work-log" | "sources" | "recovery" | "rewrite" | null
+  >(null);
   useEffect(() => {
     const sync = () => {
       const tab = window.location.hash.slice(1);
       openLog(
-        tab === "sources" || tab === "work-log" || tab === "recovery"
+        tab === "sources" ||
+          tab === "work-log" ||
+          tab === "recovery" ||
+          tab === "rewrite"
           ? tab
           : null,
       );
@@ -532,7 +535,7 @@ export default function Builder() {
           initial={log}
           close={() => {
             if (
-              ["#work-log", "#sources", "#recovery"].includes(
+              ["#work-log", "#sources", "#recovery", "#rewrite"].includes(
                 window.location.hash,
               )
             )

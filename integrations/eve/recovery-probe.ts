@@ -9,6 +9,7 @@ import {
   type Incident,
 } from "../../app/agents/recovery";
 import type { Specialist } from "../../app/agents/contract";
+import type { Edit } from "./rewrite-program";
 import { examples } from "./graph";
 import type { Model } from "./operator";
 import type { Book } from "./book";
@@ -95,6 +96,30 @@ async function compare(
   const rule = await choose(model, caseView, history, signal);
   if (!rule) return result;
   result.rule = rule;
+  return {
+    ...result,
+    ...(await pairedChecks(
+      model,
+      caseView.cause,
+      { agent },
+      { agent, rule },
+      previous,
+      signal,
+      check,
+    )),
+  };
+}
+type Variant = { agent: Specialist; rule?: Rule; proof?: Edit["tool"] };
+export async function pairedChecks(
+  model: Model,
+  expected: Fault,
+  before: Variant,
+  after: Variant,
+  previous: Specialist | undefined,
+  signal: AbortSignal,
+  check: () => void,
+) {
+  const result = { reproduced: 0, passed: 0 };
   const sample = examples()
     .rows.filter(
       (r) =>
@@ -111,14 +136,15 @@ async function compare(
             : "Confirm the opening with a dated source.",
         }
       : null;
-    async function test(override?: Rule) {
+    async function test({ agent, rule, proof }: Variant) {
       check();
       let cause: Fault | undefined;
       try {
         await runSpecialist(agent, row, prior, {
           model,
           signal,
-          rule: override,
+          rule,
+          proof,
           onEvent: (e) => {
             check();
             cause = e.cause;
@@ -131,9 +157,9 @@ async function compare(
         return cause ?? "runtime";
       }
     }
-    if ((await test()) !== caseView.cause) return result;
+    if ((await test(before)) !== expected) return result;
     result.reproduced++;
-    if ((await test(rule)) !== "passed") return result;
+    if ((await test(after)) !== "passed") return result;
     result.passed++;
   }
   return result;
@@ -162,14 +188,36 @@ export async function testRepair(
   const store = book.recovery;
   const lease = store.reserve(key, budget, at(), current);
   if (!lease) return;
+  return withProbe(
+    ctx,
+    () => current() && store.owns(key, lease, at()),
+    (signal, check) =>
+      compare(
+        model,
+        target.view,
+        store.prior(target),
+        bindSpecialist(agents[step - 1], model),
+        agents[step - 2],
+        signal,
+        check,
+      ),
+    (valid, result) => store.settle(key, lease, at(), valid, result),
+  );
+}
+
+export async function withProbe<T>(
+  ctx: Context,
+  current: () => boolean,
+  perform: (signal: AbortSignal, check: () => void) => Promise<T>,
+  settle: (valid: () => boolean, result?: T) => string,
+) {
   const lost = new AbortController();
   const signal = AbortSignal.any([
     lost.signal,
     AbortSignal.timeout(240000),
     ...(ctx.signal ? [ctx.signal] : []),
   ]);
-  const valid = () =>
-    !signal.aborted && current() && store.owns(key, lease, at());
+  const valid = () => !signal.aborted && current();
   function check() {
     if (!valid()) throw Error("Repair interrupted.");
   }
@@ -180,21 +228,14 @@ export async function testRepair(
       lost.abort();
     }
   }, 1500);
-  let result: Proposed | undefined;
+  let result: T | undefined;
   try {
-    result = await compare(
-      model,
-      target.view,
-      store.prior(target),
-      bindSpecialist(agents[step - 1], model),
-      agents[step - 2],
-      signal,
-      check,
-    );
+    check();
+    result = await perform(signal, check);
   } catch {
     // Keep the full reservation on interruption and discard provider details.
   } finally {
     clearInterval(timer);
   }
-  return store.settle(key, lease, at(), valid, result);
+  return settle(valid, result);
 }

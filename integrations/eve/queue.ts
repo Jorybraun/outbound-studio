@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { testRewrite } from "./rewrite-probe";
+import { revisedGraph, verifyCitation } from "./rewrite-program";
 import { targets } from "./recovery-store";
 import { testRepair } from "./recovery-probe";
 import type { Fault } from "../../app/agents/recovery";
@@ -14,7 +16,12 @@ export const permission = z.union([
   z.literal("mission"),
   z.string().regex(/^[a-f0-9]{64}$/),
 ]);
-export type Permission = { scope: string; model: Model; repair?: boolean };
+export type Permission = {
+  scope: string;
+  model: Model;
+  repair?: boolean;
+  rewrite?: boolean;
+};
 export type Context = {
   config: Mission;
   inputs: string;
@@ -163,6 +170,78 @@ function activeRound(book: Book, context: Context) {
 export function packets(book: Book, context: Context, company?: string) {
   return book.readSnapshot(() => packetSnapshot(book, context, company));
 }
+type Visible = ReturnType<Book["inspect"]>[number];
+const packet = z.strictObject({
+  notes,
+  draft: z.string(),
+  job: z.string(),
+  modified: z.string().optional(),
+  cited: z
+    .array(z.strictObject({ step: z.string(), at: z.iso.datetime() }))
+    .max(32)
+    .optional(),
+});
+export function validatedPacket(
+  book: Book,
+  campaign: string,
+  row: Visible,
+  selected: ReturnType<typeof compile>,
+) {
+  if (!row.draft) return;
+  const company = row.companyId;
+  const saved = packet.safeParse(
+    book.research.read(campaign, company, selected.revision),
+  );
+  if (!saved.success || saved.data.draft !== digest(row.draft)) return;
+  const agents = row.path
+    .map((id) => selected.nodes.get(id)!)
+    .filter((n) => n.kind === "agent");
+  const revisions = book.recovery.rewrites.bound(campaign, company);
+  const edits = new Map(revisions.map((c) => [c.target.agent, c.edit!]));
+  const effective = edits.size
+    ? revisedGraph(selected.graph, edits)
+    : undefined;
+  const data = saved.data;
+  if (
+    data.modified !== effective?.revision ||
+    data.notes.length !== agents.length ||
+    edits.size !== (data.cited?.length ?? 0) ||
+    data.notes.some((note, i) => {
+      const agent = agents[i],
+        edit = edits.get(note.step);
+      if (
+        agent.id !== note.step ||
+        agent.output !== note.field ||
+        note.called.some((tool) => !agent.tools.includes(tool))
+      )
+        return true;
+      if (!edit) return false;
+      const cited = data.cited?.find((r) => r.step === note.step);
+      return (
+        !cited ||
+        !verifyCitation(edit.tool, row, note.called, note.value, cited.at)
+      );
+    })
+  )
+    return;
+  return {
+    job: data.job,
+    notes: data.notes,
+    ...(effective
+      ? {
+          modified: effective.revision,
+          workflow: effective.graph,
+          cited: data.cited,
+          edits: revisions.map((r) => ({
+            id: r.view.id,
+            version: r.version,
+            step: r.target.agent,
+          })),
+        }
+      : {}),
+  };
+}
+
 function packetSnapshot(book: Book, context: Context, company?: string) {
   const round = activeRound(book, context);
   if (!round) return { state: "unavailable" };
@@ -171,37 +250,27 @@ function packetSnapshot(book: Book, context: Context, company?: string) {
   );
   if (!company) {
     const ready = completed
-      .filter((row) => round.route(row).expires > context.clock().getTime())
+      .filter((row) => {
+        const { expires, selected } = round.route(row);
+        return (
+          expires > context.clock().getTime() &&
+          !!validatedPacket(book, round.campaign, row, selected)
+        );
+      })
       .map(({ companyId, arm }) => ({ companyId, arm }));
     if (!context.current()) return { state: "unavailable" };
     return { state: "index", campaign: round.campaign, ready };
   }
   const row = completed.find((row) => row.companyId === company);
   if (!row) return { state: "unavailable" };
-  const { selected, current, agents } = round.route(row);
-  const data = book.research.read(round.campaign, company, selected.revision);
-  const saved = z
-    .strictObject({ notes, draft: z.string(), job: z.string() })
-    .safeParse(data);
-  if (
-    !saved.success ||
-    saved.data.draft !== digest(row.draft) ||
-    saved.data.notes.length !== agents.length ||
-    saved.data.notes.some(
-      (n, i) =>
-        agents[i].id !== n.step ||
-        agents[i].output !== n.field ||
-        n.called.some((tool) => !agents[i].tools.includes(tool)),
-    ) ||
-    !current()
-  )
-    return { state: "unavailable" };
+  const { selected, current } = round.route(row);
+  const result = validatedPacket(book, round.campaign, row, selected);
+  if (!result || !current()) return { state: "unavailable" };
   return {
     state: "manual review",
     campaign: round.campaign,
     revision: selected.revision,
-    job: saved.data.job,
-    notes: saved.data.notes,
+    ...result,
     ...row,
   };
 }
@@ -228,6 +297,8 @@ export async function dispatchOne(
   let limited: "mission limit" | "daily limit" | "isolated" | undefined;
   const maintenance = !!config.repairSessions && !config.workflow;
   const granted = maintenance && scope === "mission" && grant.repair === true;
+  const editGrant =
+    granted && !!config.rewriteSessions && grant.rewrite === true;
   const waiting = new Set<string>();
   const usage = book.research.usage(day(context.clock()));
   for (const row of round.visible) {
@@ -252,23 +323,46 @@ export async function dispatchOne(
     }
     if (path.some((t) => waiting.has(t.key))) continue;
     const route = maintenance ? book.recovery.route(path) : undefined;
-    if (route?.blocked || (route?.rules.size && !granted)) {
+    if (
+      route?.blocked ||
+      (route?.rules.size && !granted) ||
+      (route?.edits.size && !editGrant)
+    ) {
       limited ??= "isolated";
-      if (granted && route?.pending) {
+      if (editGrant && route?.editable) {
+        const result = await testRewrite(
+          book,
+          context,
+          route.editable,
+          selected.graph,
+          agents,
+          model,
+          () => fresh() && route.prerequisites(),
+        );
+        if (result) return { state: "rewrite " + result, more: true };
+      }
+      if (granted && route?.pending && (!route.edits.size || editGrant)) {
         const result = await testRepair(
           book,
           context,
           route.pending,
           agents,
           model,
-          fresh,
+          () => fresh() && route.prerequisites(),
         );
         if (result) return { state: "repair " + result, more: true };
       }
-      const key = route?.blocked ?? route?.restricted;
+      const key =
+        route?.blocked ??
+        (!granted ? route?.restricted : undefined) ??
+        route?.deployed[0]?.target.key;
       if (key) waiting.add(key);
       continue;
     }
+    const executing = route?.edits.size
+      ? revisedGraph(selected.graph, route.edits)
+      : selected;
+    const modified = route?.edits.size ? executing.revision : undefined;
     const current = () => fresh() && (!route || route.current());
     const date = day(context.clock());
     const claim = book.research.reserve(
@@ -297,6 +391,7 @@ export async function dispatchOne(
     book.note(job, "research reserved", {
       campaign: work.campaign,
       revision: work.revision,
+      modified,
       sessions: work.sessions,
     });
     const guard = setInterval(() => {
@@ -312,7 +407,7 @@ export async function dispatchOne(
       check();
       const run = await executeFlow(
         book,
-        selected.graph,
+        executing.graph,
         source,
         work.company,
         model,
@@ -321,6 +416,7 @@ export async function dispatchOne(
           job,
           signal,
           rules: route?.rules,
+          edits: route?.edits,
           failed: (step, cause) => {
             failure = { step, cause };
           },
@@ -329,13 +425,22 @@ export async function dispatchOne(
       if (
         run.decision.status === "review" &&
         run.decision.draft &&
-        run.revision === work.revision &&
+        run.revision === executing.revision &&
         run.notes.length === work.sessions &&
         digest(run.decision.draft) === digest(row.draft)
       )
         result = {
           notes: notes.parse(run.notes),
           draft: digest(row.draft),
+          modified,
+          cited: route?.edits.size
+            ? [...route.edits].map(([step, edit]) => ({
+                step,
+                at: source.rows[0].evidence[
+                  edit.tool === "team_owner" ? "owner" : "live"
+                ].observedAt,
+              }))
+            : undefined,
           job,
         };
     } catch {

@@ -1,0 +1,186 @@
+{
+  "case": {
+    "id": "03b24169b4",
+    "at": "2026-01-02T00:35:00.000Z",
+    "state": "active",
+    "reason": "verified",
+    "revision": "8aaa77d5c0",
+    "tool": "team_owner",
+    "reproduced": 2,
+    "passed": 2,
+    "successes": 2
+  },
+  "program": "studio.evidence-edit/v1",
+  "campaign": "720556324bf244e17fb2bf78434617ecdc918539986ebadda15040b41fe7f622",
+  "scope": "272f2eefe062f996395e377320c1b47ba9d444b9f133b34d115bd26c1881e7a4",
+  "originalWorkflow": {
+    "format": "studio.outbound/v1",
+    "name": "Hiring research",
+    "entry": "ingest_gate",
+    "nodes": [
+      {
+        "id": "ingest_gate",
+        "kind": "check",
+        "rules": [
+          "hold",
+          "policy",
+          "signal",
+          "fresh",
+          "live",
+          "uk",
+          "code",
+          "team",
+          "owner",
+          "proof",
+          "route",
+          "generic",
+          "url",
+          "conflict"
+        ],
+        "pass": "read_role",
+        "fail": "stop"
+      },
+      {
+        "kind": "agent",
+        "id": "read_role",
+        "name": "Read the role",
+        "purpose": "Identify what the engineer would build for customers. Cite the role evidence and flag missing details.",
+        "model": "workspace/default",
+        "tools": [
+          "role_source"
+        ],
+        "output": "Role brief",
+        "next": "map_team"
+      },
+      {
+        "kind": "agent",
+        "id": "map_team",
+        "name": "Map the team",
+        "purpose": "Use the role brief and evidence to identify the team responsible for hiring. Call out any uncertainty about the owner.",
+        "model": "workspace/default",
+        "tools": [
+          "team_owner",
+          "company_profile"
+        ],
+        "output": "Team brief",
+        "next": "compose"
+      },
+      {
+        "kind": "agent",
+        "id": "compose",
+        "name": "Find a talking point",
+        "purpose": "Choose one verified detail from the team brief that could be used in a short introduction. Return only the detail and source.",
+        "model": "workspace/default",
+        "tools": [
+          "role_source"
+        ],
+        "output": "Talking point",
+        "next": "note"
+      },
+      {
+        "id": "note",
+        "kind": "draft",
+        "subject": "{{opening}} at {{company}}",
+        "body": "Hi {{owner}}, would two profiles for the {{opening}} role at {{company}} be helpful?",
+        "next": "review"
+      },
+      {
+        "id": "review",
+        "kind": "review"
+      },
+      {
+        "id": "stop",
+        "kind": "stop"
+      }
+    ]
+  },
+  "step": "map_team",
+  "edit": {
+    "instruction": "Check which team the hiring owner represents. Give one cautious finding and cite only the verified owner record.",
+    "tool": "team_owner"
+  },
+  "version": "8aaa77d5c01fc61867a3607ac1aff71bf119ef349efe35c3d23ef240e4293358",
+  "original": "6f3b4b30c2bc5a92f3c43753db1fa7caf801303591e89d09244d40aa331037f7",
+  "revision": "6d76583a7b54c3f6fc1cd0834d1bb12ec75b79eebc0275a06e77573171410891",
+  "workflow": {
+    "format": "studio.outbound/v1",
+    "name": "Hiring research",
+    "entry": "ingest_gate",
+    "nodes": [
+      {
+        "id": "ingest_gate",
+        "kind": "check",
+        "rules": [
+          "hold",
+          "policy",
+          "signal",
+          "fresh",
+          "live",
+          "uk",
+          "code",
+          "team",
+          "owner",
+          "proof",
+          "route",
+          "generic",
+          "url",
+          "conflict"
+        ],
+        "pass": "read_role",
+        "fail": "stop"
+      },
+      {
+        "kind": "agent",
+        "id": "read_role",
+        "name": "Read the role",
+        "purpose": "Identify what the engineer would build for customers. Cite the role evidence and flag missing details.",
+        "model": "workspace/default",
+        "tools": [
+          "role_source"
+        ],
+        "output": "Role brief",
+        "next": "map_team"
+      },
+      {
+        "kind": "agent",
+        "id": "map_team",
+        "name": "Map the team",
+        "purpose": "Use the role brief and evidence to identify the team responsible for hiring. Call out any uncertainty about the owner. Check which team the hiring owner represents. Give one cautious finding and cite only the verified owner record. Call team_owner. Return only JSON with finding (one concise observation or uncertainty, up to 260 characters), value (exact owner), source and observedAt copied from that result.",
+        "model": "workspace/default",
+        "tools": [
+          "team_owner",
+          "company_profile"
+        ],
+        "output": "Team brief",
+        "next": "compose"
+      },
+      {
+        "kind": "agent",
+        "id": "compose",
+        "name": "Find a talking point",
+        "purpose": "Choose one verified detail from the team brief that could be used in a short introduction. Return only the detail and source.",
+        "model": "workspace/default",
+        "tools": [
+          "role_source"
+        ],
+        "output": "Talking point",
+        "next": "note"
+      },
+      {
+        "id": "note",
+        "kind": "draft",
+        "subject": "{{opening}} at {{company}}",
+        "body": "Hi {{owner}}, would two profiles for the {{opening}} role at {{company}} be helpful?",
+        "next": "review"
+      },
+      {
+        "id": "review",
+        "kind": "review"
+      },
+      {
+        "id": "stop",
+        "kind": "stop"
+      }
+    ]
+  }
+}

@@ -69,6 +69,12 @@ test("CLI moves a saved flow through offline Eve, static review and restart with
     () => run("cycle", "mission.json", "--allow-repair"),
     /Recovery requires/,
   );
+  assert.throws(
+    () => run("cycle", "mission.json", "--allow-rewrite"),
+    /Step edits require/,
+  );
+  assert.throws(() => run("rewrite-report", "--allow-model"), /Omit flags/);
+  assert.throws(() => run("inspect-edit", "1234"), /Supply a recovery case/);
   assert.throws(() => run("recovery-report", "--allow-model"), /Omit flags/);
   const result = run("demo");
   assert.equal(result.execution.decision.status, "review");

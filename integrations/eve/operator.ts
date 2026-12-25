@@ -1,3 +1,4 @@
+import type { Edit } from "./rewrite-program";
 import type { Rule, Fault } from "../../app/agents/recovery";
 import type { EveLanguageModel } from "eve";
 import { createAgent } from "eve/experimental/agent";
@@ -261,6 +262,7 @@ export async function executeFlow(
     job: string;
     signal: AbortSignal;
     rules?: Map<string, Rule>;
+    edits?: Map<string, Edit>;
     failed?: (step: string, cause: Fault) => void;
   },
 ) {
@@ -330,6 +332,7 @@ export async function executeFlow(
       model,
       signal: dispatch?.signal,
       rule: dispatch?.rules?.get(agent.id),
+      proof: dispatch?.edits?.get(agent.id)?.tool,
       onEvent: ({ action, tool, cause }) => {
         if (action === "failed" && cause) dispatch?.failed?.(agent.id, cause);
         if (action !== "failed") dispatch?.check();

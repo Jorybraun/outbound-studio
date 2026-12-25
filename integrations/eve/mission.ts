@@ -3,6 +3,7 @@ import { discoverySummary } from "../../app/agents/activity";
 import { discoverySchema, rowKey, evidenceSchema } from "./discovery";
 import { compileSource } from "./discovery-host";
 import { requirements } from "./recovery-store";
+import { editContract } from "./rewrite-program";
 import { limits } from "./queue-store";
 import { chain, start } from "../../app/agents/chain";
 import { graphSchema, toolIds } from "../../app/agents/contract";
@@ -21,6 +22,7 @@ export const missionSchema = z
     workflow: graphSchema.optional(),
     objective: z.string().trim().min(5).max(2400),
     days: z.int().min(1).max(365),
+    rewriteSessions: limits.optional(),
     repairSessions: limits.optional(),
     specialistSessions: limits.optional(),
     maxPlanningSessions: z.int().min(1).max(100),
@@ -32,6 +34,17 @@ export const missionSchema = z
       .max(100),
   })
   .superRefine((c, ctx) => {
+    if (
+      c.rewriteSessions &&
+      (!c.repairSessions || c.rewriteSessions.daily < 5)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["rewriteSessions"],
+        message:
+          "A specialist edit requires enabled recovery and at least five reserved edit sessions.",
+      });
+    }
     if (
       c.repairSessions &&
       (c.workflow || !c.specialistSessions || c.repairSessions.daily < 5)
@@ -77,6 +90,7 @@ const trial = z.strictObject({
   selected: z.enum(["A", "B"]).optional(),
 });
 export const stateSchema = z.strictObject({
+  rewriteSessions: limits.optional(),
   repairSessions: limits.optional(),
   discovery: discoverySummary.optional(),
   maxAgeHours: z.int().positive().optional(),
@@ -138,6 +152,7 @@ function initial(c: Mission): State {
   return {
     config: digest(c),
     specialistSessions: c.specialistSessions,
+    rewriteSessions: c.rewriteSessions,
     repairSessions: c.repairSessions,
     version: 1,
     trials: [],
@@ -228,14 +243,18 @@ export function status(book: Book, now = new Date()) {
       ).toISOString()
     : null;
   const recovery = s.repairSessions
-    ? book.recovery.summary(s.repairSessions, at)
+    ? book.recovery.summary(s.repairSessions, at, s.rewriteSessions)
     : undefined;
   return {
     ...(recovery ? { recovery, requirements } : {}),
+    ...(s.rewriteSessions ? { editContract } : {}),
     priorities: [
       ...(recovery?.cases.some(
         (c) =>
           ["isolated", "blocked", "rolled back", "stopped"].includes(c.state) &&
+          !recovery.rewrites?.cases.some(
+            (r) => r.id === c.id && r.state === "active",
+          ) &&
           c.round === s.trials.length,
       )
         ? ["Inspect isolated steps before scheduling dependent work."]
@@ -688,6 +707,14 @@ export async function cycleMission(
                 incidents: book.recovery
                   .summary(c.repairSessions, at)
                   .cases.slice(0, 10),
+              }
+            : {}),
+          ...(c.rewriteSessions && c.repairSessions
+            ? {
+                editContract,
+                edits: book.recovery
+                  .summary(c.repairSessions, at, c.rewriteSessions)
+                  .rewrites?.cases.slice(0, 10),
               }
             : {}),
           grants: c.tools,
