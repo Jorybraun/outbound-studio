@@ -1,0 +1,10 @@
+{
+  "format": "studio.step/v1",
+  "operation": "save",
+  "name": "Save to People",
+  "input": "contact",
+  "output": "person",
+  "settings": {
+    "collection": "People"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "format": "studio.step/v1",
+  "operation": "find",
+  "name": "Find hiring contact",
+  "input": "qualified",
+  "output": "contact",
+  "settings": {}
+}

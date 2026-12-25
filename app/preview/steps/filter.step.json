@@ -1,0 +1,10 @@
+{
+  "format": "studio.step/v1",
+  "operation": "filter",
+  "name": "Filter by title",
+  "input": "contact",
+  "output": "contact",
+  "settings": {
+    "contains": "Engineering"
+  }
+}

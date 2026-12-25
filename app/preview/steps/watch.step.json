@@ -1,0 +1,10 @@
+{
+  "format": "studio.step/v1",
+  "operation": "watch",
+  "name": "Watch new roles",
+  "input": "opening",
+  "output": "signal",
+  "settings": {
+    "location": "London"
+  }
+}

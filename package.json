@@ -7,18 +7,19 @@
     "test": "playwright test --workers=1"
   },
   "dependencies": {
-    "@xyflow/react": "^12.10.0",
     "@ppazosp/agrex": "0.7.0",
+    "@xyflow/react": "^12.10.0",
+    "lucide-react": "^0.577.0",
     "next": "16.5.3",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "lucide-react": "^0.577.0"
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "typescript": "^5.9.3",
+    "@playwright/test": "^1.58.2",
     "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@playwright/test": "^1.58.2"
+    "typescript": "^5.9.3"
   }
 }

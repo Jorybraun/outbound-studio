@@ -241,7 +241,25 @@ export default function Studio() {
 
   if (!spec || !directory || !shown || !node)
     return (
-      <main className="loading">{error || "Opening Outbound Studio…"}</main>
+      <main className="loading">
+        <div>
+          {error || "Opening Outbound Studio…"}
+          {error && (
+            <p>
+              <a
+                className="button"
+                href={
+                  process.env.NODE_ENV === "development"
+                    ? "/preview"
+                    : "/preview.html"
+                }
+              >
+                Open loop preview
+              </a>
+            </p>
+          )}
+        </div>
+      </main>
     );
   const sid = spec.workspace_id;
   const endpoint = "/systems/" + sid;
@@ -332,6 +350,21 @@ export default function Studio() {
           Workflow
         </div>
         <div className="push line right">
+          <a
+            className="button"
+            href={
+              process.env.NODE_ENV === "development"
+                ? "/preview"
+                : "/preview.html"
+            }
+            target="_blank"
+            rel="noopener"
+            title="Open loop preview"
+            aria-label="Open loop preview"
+          >
+            <Workflow />
+            <span className="crumb">Loop preview</span>
+          </a>
           <button
             title="Run history"
             className="quiet"

@@ -6,6 +6,20 @@ Design a six-step outbound workflow on a visual canvas. Inspect each tool call, 
 
 **Contributing** Start with [the tickets](TICKETS.md) and [project rules](AGENTS.md). The proposed features are separate from current behavior.
 
+## Try the independent loop preview
+
+This preview uses four fictional openings in the browser. It does not need the Python worker, account exports, a model or a linter. After installing the Node dependencies and building the static UI, run `python3 -B preview_server.py` and open [Loops](http://127.0.0.1:4179/preview.html). The main editor also links to **Loop preview** in this branch.
+
+1. Inspect an opening and each step’s example input and output. Compare a match with a hold.
+2. Select **Add step** → **Save to People**. Simulate the accounts, then open **Records**. Repeating the simulation creates no duplicate person or draft.
+3. In **Check evidence** → **Configure**, try one source. The preview changes before saving any more records. The **Prepare drafts** loop accepts a new-person event or a manual simulation.
+4. Choose **File** on a step for JSON import, download and the JSON Schema. The braces in the top bar open both loops as one file. Files contain definitions only. The browser stores the examples and records until reset. Use fictional content only.
+5. Open **Architecture** for the module map and GTM blueprint. The [guide](docs/architecture.md) supplies its contents.
+
+The [six step files](app/preview/steps) declare a format version, operation, display name, input type, output type and settings. [Contracts](app/preview/contract.ts) validate the files and payloads. [The simulator](app/preview/simulate.ts) interprets approved operations. New operations require code. The preview cannot run a real lead or call a remote tool.
+
+Run the isolated checks with `npx playwright test --config preview.config.ts --workers=1` after building. These checks use local Chrome and a temporary static server.
+
 ## First run
 
 Set up [local files](#local-state) and follow the [development steps](#development) first. Open [the studio](http://127.0.0.1:4168/) in a browser.

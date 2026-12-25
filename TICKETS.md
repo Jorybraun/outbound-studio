@@ -60,7 +60,7 @@ Every change starts with a ticket. A proposal records an idea and its acceptance
 
 ## OS-007 · Make the architecture visible in Studio
 
-**Proposed.** Explain the path from a source through the workflow to a saved result in the app itself.
+**Selected for the isolated preview.** Explain the path from a source through the workflow to a saved result in the app itself.
 
 - Use one source for the design and documentation. Show module ownership, current capabilities, planned changes, record destinations and recovery from errors.
 - Link from the editor. Preserve unsaved work when returning. Opening the reference directly must require no account reads or workflow actions.
@@ -72,3 +72,14 @@ Every change starts with a ticket. A proposal records an idea and its acceptance
 
 - Supply an explicit demo setup with fictional records and an isolated temporary database. Package a reviewed linter with the app. Reject executable files in imported source folders.
 - Verify installation, read-only exploration, review and replay on a clean checkout. Demo mode must never open a live data source, transmit messages or spend provider credits.
+
+## OS-009 · Design a loop with independent step files
+
+**Selected for an isolated preview.** Owner — Studio prototype. Keep the existing editor available. Use fictional data to test whether a person can see what a step reads, what it saves and which loop wakes up next.
+
+- Define a versioned JSON step file with checked input, output and settings. Show the fields, example values and purpose before the file. Support editing, export and validated import. Reject incompatible wiring and executable content.
+- Preview eligible, uncertain and held accounts. Insert a save step, find a saved person and trace one downstream review. Repeating an event or opening the preview again must not duplicate results.
+- Connect the in-app reference from OS-007. Make proposals and simulated results unmistakable. No live sources, contact actions, model calls or backend changes.
+- Check the isolated demo in a browser, including file errors, persistence, keyboard navigation, dark mode and mobile. Verify the original commit and server are unchanged.
+
+**Write paths** TICKETS.md, README.md, package.json, package-lock.json, app/page.tsx, app/preview/, docs/architecture.md, browser/preview.spec.ts, preview.config.ts and preview_server.py. Generated local output and evidence stay ignored.

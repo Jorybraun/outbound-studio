@@ -1,0 +1,10 @@
+{
+  "format": "studio.step/v1",
+  "operation": "draft",
+  "name": "Prepare a review draft",
+  "input": "person",
+  "output": "draft",
+  "settings": {
+    "question": "Would a brief introduction be useful?"
+  }
+}

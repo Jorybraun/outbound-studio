@@ -1,0 +1,10 @@
+{
+  "format": "studio.step/v1",
+  "operation": "verify",
+  "name": "Check evidence",
+  "input": "signal",
+  "output": "qualified",
+  "settings": {
+    "minSources": 2
+  }
+}
