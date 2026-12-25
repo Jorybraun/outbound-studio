@@ -4,7 +4,7 @@ import { activitySchema, actions, type Activity } from "./activity";
 import example from "./example-activity.json";
 
 const demo = activitySchema.parse(example);
-const date = (iso: string) =>
+const date = (iso: string | number) =>
   new Date(iso).toLocaleString("en-GB", {
     timeZone: "UTC",
     day: "numeric",
@@ -45,10 +45,135 @@ function message(event: Activity["work"][number], sample: boolean) {
       return "Scheduled a retry";
   }
 }
+function Research({
+  progress,
+  sample,
+}: {
+  sample: boolean;
+  progress: NonNullable<Activity["rounds"][number]["research"]>;
+}) {
+  const {
+    completed,
+    available,
+    pending,
+    running,
+    failed,
+    interrupted,
+    sessions,
+  } = progress;
+  const withheld = completed - available;
+  return (
+    <details className="wa-research">
+      <summary>
+        <span>Agent research</span>
+        <span>
+          {num(completed)} completed · {num(available)} available
+        </span>
+        <ChevronDown />
+      </summary>
+      <dl>
+        {(
+          [
+            ["Pending now", pending],
+            ["Running", running],
+            ["Withheld", withheld],
+            ["Failed", failed],
+            ["Interrupted", interrupted],
+            ["Sessions reserved", sessions],
+          ] as const
+        ).map(([label, count]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{num(count)}</dd>
+          </div>
+        ))}
+      </dl>
+      {sample && (
+        <p>
+          Three agents researched one fictional company per round. The
+          experiment totals use simulated outcomes.
+        </p>
+      )}
+      {withheld > 0 && (
+        <p>
+          Completed results can be withheld after contact, a hold or a
+          suspension.
+        </p>
+      )}
+      {(failed > 0 || interrupted > 0) && (
+        <p>
+          Inspect failed and interrupted sessions before retrying. A provider
+          call may have started.
+        </p>
+      )}
+    </details>
+  );
+}
+
+function Priorities({ report }: { report: Activity }) {
+  const { allowance: budget } = report;
+  const ready = report.rounds.at(-1)?.research?.available ?? 0;
+  const priority =
+    report.phase === "lesson revoked"
+      ? "Review the corrected outcome before using the previous winner. Keep dependent drafts on hold."
+      : ready
+        ? "Review " +
+          num(ready) +
+          (ready === 1 ? " research packet." : " research packets.") +
+          " Check the evidence against the exact draft."
+        : "Recheck permissions, evidence dates and holds. Verify contact coverage and outcome attribution.";
+  const investigate = report.rounds.reduce(
+    (sum, round) =>
+      sum + (round.research?.failed ?? 0) + (round.research?.interrupted ?? 0),
+    0,
+  );
+  return (
+    <div className="wa-priorities">
+      <h4>Today’s priorities</h4>
+      {investigate > 0 && (
+        <p>
+          <b>
+            Investigate {num(investigate)} failed or interrupted{" "}
+            {investigate === 1 ? "case" : "cases"}.
+          </b>
+        </p>
+      )}
+      <p>{priority}</p>
+      {budget && (
+        <div className="wa-allowance">
+          <small>Specialist sessions reserved</small>
+          <p>
+            <b>
+              {num(budget.usedToday)} of {num(budget.daily)}
+            </b>{" "}
+            today
+            {" · "}
+            <b>
+              {num(budget.used)} of {num(budget.total)}
+            </b>{" "}
+            total
+          </p>
+          {budget.used === budget.total ? (
+            <small>
+              {budget.total
+                ? "Total allowance reached."
+                : "No specialist sessions authorized."}
+            </small>
+          ) : budget.usedToday === budget.daily ? (
+            <small>Daily allowance reached.</small>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Experiment({
   trial,
   paused,
+  sample,
 }: {
+  sample: boolean;
   trial: Activity["rounds"][number];
   paused: boolean;
 }) {
@@ -101,6 +226,7 @@ function Experiment({
           </p>
         </details>
       )}
+      {trial.research && <Research progress={trial.research} sample={sample} />}
       <table>
         <thead>
           <tr>
@@ -172,6 +298,8 @@ export function ActivityView({ close }: { close: () => void }) {
   const sample = report.mode === "example",
     revoked = report.phase === "lesson revoked";
   const trial = report.rounds[selected];
+  const hour = 3_600_000;
+  const nextCheck = (Math.floor(Date.parse(report.checked) / hour) + 1) * hour;
   function replace(next: Activity) {
     set(next);
     const changed = next.rounds.findIndex(
@@ -213,7 +341,10 @@ export function ActivityView({ close }: { close: () => void }) {
       </header>
       <div className="wa-scroller">
         <article>
-          <small>Last check · {date(report.checked)} UTC</small>
+          <div className="wa-checks">
+            <small>Last check · {date(report.checked)} UTC</small>
+            <small>Next check if running · {date(nextCheck)} UTC</small>
+          </div>
           <h2>
             {sample && revoked
               ? "A late opt-out put the next round on hold"
@@ -244,12 +375,17 @@ export function ActivityView({ close }: { close: () => void }) {
               ))}
             </div>
             {trial ? (
-              <Experiment trial={trial} paused={revoked && selected > 0} />
+              <Experiment
+                trial={trial}
+                sample={sample}
+                paused={revoked && selected > 0}
+              />
             ) : (
               <p>No experiment has been registered yet.</p>
             )}
           </section>
           <section className="wa-history">
+            <Priorities report={report} />
             <h4>Recent decisions</h4>
             <ol>
               {report.work.map((ev, i) => (

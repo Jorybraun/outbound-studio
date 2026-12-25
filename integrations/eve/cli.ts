@@ -5,7 +5,8 @@ import { Book, workspace } from "./book";
 import { cohortSchema, examples, assess } from "./graph";
 import { design, executeFlow } from "./operator";
 import { demo, demoSpecialist } from "./demo";
-import { configuration, runFiles, supervise } from "./supervise";
+import { permission } from "./queue";
+import { configuration, readPackets, runFiles, supervise } from "./supervise";
 import { pauseMission, status } from "./mission";
 import { report } from "./mission-report";
 import { drill } from "./mission-drill";
@@ -18,6 +19,9 @@ const help = `Local Outbound Studio operator
   supervise <mission.json>             Monitor local input changes and hourly checks
   report                               Export aggregate work log for Studio\n  status | pause | resume              Inspect or control a named workspace
   assigned <campaign-id> [company-id]  Review a protected mission snapshot
+  packets <mission.json> [company-id]  List or read current private research
+  --allow-specialists <campaign-id|mission> with --allow-model enables the
+  budgeted research queue for one exact trial or all validated mission graphs.
 
   cycle and supervise default to inspection. --allow-model authorizes the pinned
   provider. --review-code additionally creates an isolated source repair worktree.
@@ -69,6 +73,7 @@ async function main() {
       workspace: { type: "string" },
       "review-code": { type: "boolean" },
       "allow-model": { type: "boolean" },
+      "allow-specialists": { type: "string" },
       help: { type: "boolean" },
     },
   });
@@ -84,6 +89,7 @@ async function main() {
     pause: [0],
     resume: [0],
     assigned: [1, 2],
+    packets: [1, 2],
     demo: [0],
     example: [0],
     check: [1],
@@ -105,6 +111,26 @@ async function main() {
   )
     throw new UsageError(help);
   const host = ["cycle", "supervise"].includes(op);
+  const scope = values["allow-specialists"];
+  if (
+    scope !== undefined &&
+    (!host || !values["allow-model"] || !permission.safeParse(scope).success)
+  )
+    throw new UsageError(
+      "Specialist dispatch requires cycle or supervise, --allow-model and a campaign ID or mission.",
+    );
+  if (op === "packets") {
+    if (Object.keys(values).length)
+      throw new UsageError(
+        "Packet inspection takes only the mission file and optional company ID.",
+      );
+    const book = new Book(configuration(file).workspace);
+    try {
+      return print(readPackets(book, file, second));
+    } finally {
+      book.close();
+    }
+  }
   if (values["review-code"] && !host)
     throw new UsageError(
       "Only a mission can request an isolated repair patch.",
@@ -126,8 +152,16 @@ async function main() {
     const model = values["allow-model"] ? live(true) : undefined;
     if (model && model !== config.model)
       throw new UsageError("The provider must match the pinned mission model.");
+    if (scope && !config.specialistSessions)
+      throw new UsageError(
+        "Set specialistSessions in the original mission before authorizing research.",
+      );
     const book = new Book(config.workspace);
-    const options = { model, reviewCode: values["review-code"] };
+    const options = {
+      model: scope && scope !== "mission" ? undefined : model,
+      reviewCode: values["review-code"],
+      specialists: model && scope ? { model, scope } : undefined,
+    };
     try {
       if (op === "cycle") return print(await runFiles(book, file, options));
       const controller = new AbortController();

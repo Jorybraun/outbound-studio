@@ -172,5 +172,14 @@ test(
     assert.equal(correction.baseline, first.baseline);
     assert.equal(correction.availableDrafts, 0);
     assert.equal(correction.sessions, 2);
+    assert.equal(first.researchSteps, 3);
+    assert.equal(next.researchSteps, 3);
+    assert.equal(correction.visibleResearchSteps, 0);
+    assert.equal(activity.allowance?.used, 6);
+    for (const round of activity.rounds) {
+      assert.equal(round.research?.completed, 1);
+      assert.equal(round.research?.available, 0);
+      assert.equal(round.research?.pending, 0);
+    }
   },
 );

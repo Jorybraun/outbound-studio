@@ -290,3 +290,91 @@
 .wa .wa-stops + table {
   margin-top: 0;
 }
+
+.wa-checks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  font-variant-numeric: tabular-nums;
+}
+.wa .wa-research {
+  border-block: 1px solid var(--line);
+  margin-top: 8px;
+}
+.wa .wa-research + table {
+  margin-top: 8px;
+}
+.wa .wa-research summary {
+  height: auto;
+  min-height: 38px;
+  padding-block: 7px;
+}
+.wa-research summary span:first-child {
+  color: var(--ink);
+  font-weight: 550;
+}
+.wa-research summary span:nth-child(2) {
+  margin-left: auto;
+  text-align: right;
+}
+.wa-research dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 8px;
+  padding: 12px;
+  margin: 2px 0 12px;
+  border-radius: 8px;
+  background: var(--faint);
+}
+.wa-research dt {
+  font-size: 11px;
+  color: var(--muted);
+}
+.wa-research dd {
+  font-size: 14px;
+  font-weight: 550;
+  margin: 3px 0 0;
+}
+.wa-research p {
+  margin: 0 0 10px;
+}
+.wa-priorities {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 16px;
+}
+.wa-priorities h4 {
+  margin-bottom: 6px;
+}
+.wa-priorities p {
+  margin: 4px 0 0;
+  line-height: 1.5;
+}
+.wa-allowance {
+  margin-top: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.wa-allowance b,
+.wa-priorities b {
+  color: var(--ink);
+}
+.wa-allowance p {
+  margin-top: 1px;
+}
+.wa-history ol {
+  max-height: 310px;
+}
+@media (max-width: 720px) {
+  .wa-history ol {
+    max-height: none;
+  }
+  .wa-research summary span:nth-child(2) {
+    font-size: 11px;
+  }
+}
+@media (max-width: 420px) {
+  .wa-research dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

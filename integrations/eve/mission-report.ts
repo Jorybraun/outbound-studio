@@ -25,6 +25,9 @@ function counts({
 // Build from permitted scalar fields. Never serialize the private log or the
 // cohort itself into the copy opened in Studio.
 export function report(book: Book, mode: Activity["mode"] = "local") {
+  return book.readSnapshot(() => snapshot(book, mode));
+}
+function snapshot(book: Book, mode: Activity["mode"]) {
   const saved = book.standing() as { lastCheck?: string } | null;
   if (!saved?.lastCheck)
     throw Error("Run the mission before exporting a report.");
@@ -66,15 +69,42 @@ export function report(book: Book, mode: Activity["mode"] = "local") {
     }
     if (work.length >= 50) break;
   }
+  const { used, usedToday } = book.research.usage(saved.lastCheck.slice(0, 10));
   const rounds = state.results.map((result, i) => {
     const plan = book.get(result.id);
 
     const intake = book.intake(plan.id);
-    const available =
+    const visible =
       state.phase === "observing" && i === state.results.length - 1
         ? book.inspect(plan.id, book.snapshot(plan.id)).filter((r) => r.draft)
-            .length
-        : 0;
+        : [];
+    const progress = book.research.progress(plan.id);
+    const research = {
+      completed: 0,
+      interrupted: 0,
+      failed: 0,
+      running: 0,
+      sessions: 0,
+      pending: 0,
+      available: 0,
+    };
+    for (const job of progress.values()) {
+      research[job.state]++;
+      research.sessions += job.sessions;
+    }
+    const specialists = [plan.baseline, plan.candidate].map(
+      (g) =>
+        new Set(g.nodes.filter((n) => n.kind === "agent").map((n) => n.id)),
+    );
+    for (const row of visible) {
+      const job = progress.get(row.companyId);
+      if (job?.state === "completed") research.available++;
+      if (
+        !job &&
+        row.path.some((n) => specialists[row.arm === "A" ? 0 : 1].has(n))
+      )
+        research.pending++;
+    }
     return {
       started: plan.experiment.startedAt,
       closes: result.closesAt,
@@ -91,7 +121,8 @@ export function report(book: Book, mode: Activity["mode"] = "local") {
         conflict: intake.reasons.conflict ?? 0,
         copy: intake.reasons.copy ?? 0,
       },
-      available,
+      available: visible.length,
+      ...(state.specialistSessions ? { research } : {}),
     };
   });
   return activitySchema.parse({
@@ -101,6 +132,9 @@ export function report(book: Book, mode: Activity["mode"] = "local") {
     phase: state.phase,
     baseline: compact(state.baseline),
     sessions: state.sessions,
+    ...(state.specialistSessions
+      ? { allowance: { ...state.specialistSessions, used, usedToday } }
+      : {}),
     rounds,
     work,
   });

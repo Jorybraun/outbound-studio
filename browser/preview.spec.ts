@@ -645,7 +645,23 @@ test("the operator work log traces the rollback, preserves edits and rejects uns
   await expect(log).toContainText("Offline example");
   await expect(log).toContainText("2,400 companies");
   await expect(log).toContainText("Previously chose B");
+  const research = log.locator(".wa-research");
+  const metric = (name: string) =>
+    research.getByText(name, { exact: true }).locator("..").locator("dd");
+  await expect(log).toContainText("Today’s priorities");
+  await expect(log).toContainText("3 of 6 today · 6 of 12 total");
+  await expect(log).toContainText("2 planning sessions");
+  await expect(research.locator("summary")).toContainText(
+    "1 completed · 0 available",
+  );
   await page.screenshot({ path: "evidence/agent-worklog.png" });
+  await research.locator("summary").click();
+  await expect(metric("Withheld")).toBeVisible();
+  await expect(metric("Withheld")).toHaveText("1");
+  await expect(metric("Sessions reserved")).toHaveText("3");
+  await expect(metric("Pending now")).toHaveText("0");
+  await expect(research).toContainText("one fictional company per round");
+  await research.locator("summary").click();
   await log.getByText("Why 283 were held").click();
   await expect(log).toContainText("Supplier policy unresolved · 148");
   await log.getByText("Why 283 were held").click();
@@ -657,19 +673,87 @@ test("the operator work log traces the rollback, preserves edits and rejects uns
     readFileSync("app/agents/example-activity.json", "utf8"),
   );
   const load = async (data: unknown) =>
-    page
-      .getByLabel("Open activity report")
-      .setInputFiles({
-        name: "example.json",
-        mimeType: "application/json",
-        buffer: Buffer.from(JSON.stringify(data)),
-      });
+    page.getByLabel("Open activity report").setInputFiles({
+      name: "example.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(data)),
+    });
   await load({ ...example, rows: [{ email: "never@example.invalid" }] });
   await expect(log.getByRole("alert")).toContainText("unchanged");
   await expect(log).not.toContainText("never@example.invalid");
-  await load({ ...example, mode: "local", phase: "paused" });
+  const legacy = structuredClone(example);
+  delete legacy.allowance;
+  for (const round of legacy.rounds) delete round.research;
+  await load({ ...legacy, mode: "local", phase: "paused" });
   await expect(log).toContainText("Local snapshot");
   await expect(log).toContainText("paused planning");
+  await expect(log.getByRole("alert")).toHaveCount(0);
+  await expect(research).toHaveCount(0);
+  await expect(log).not.toContainText("Specialist sessions reserved");
+
+  const active = {
+    ...example,
+    mode: "local",
+    checked: "2026-01-10T23:37:00Z",
+    phase: "observing",
+    allowance: { daily: 6, total: 20, usedToday: 6, used: 12 },
+    rounds: [
+      {
+        ...example.rounds[1],
+        available: 398,
+        research: {
+          completed: 2,
+          available: 1,
+          pending: 3,
+          running: 1,
+          failed: 1,
+          interrupted: 1,
+          sessions: 12,
+        },
+      },
+    ],
+  };
+  await load(active);
+  await expect(log).toContainText(/Next check if running · 11 Jan.*00:00 UTC/);
+  await expect(log).toContainText("Daily allowance reached");
+  await expect(log).toContainText("Investigate 2 failed or interrupted cases");
+  await expect(research.locator("summary")).toContainText(
+    "2 completed · 1 available",
+  );
+  await research.locator("summary").click();
+  await expect(metric("Running")).toHaveText("1");
+  await expect(metric("Pending now")).toHaveText("3");
+  await expect(metric("Interrupted")).toHaveText("1");
+  await expect(metric("Failed")).toHaveText("1");
+  await expect(metric("Withheld")).toHaveText("1");
+
+  // Reject extra private fields, impossible progress and invalid session caps.
+  const round = active.rounds[0];
+  for (const invalid of [
+    { allowance: { ...active.allowance, usedToday: 7 } },
+    { allowance: { ...active.allowance, used: 21 } },
+    { allowance: { ...active.allowance, used: 5 } },
+    { allowance: { ...active.allowance, used: 11 } },
+    { allowance: { ...active.allowance, daily: 21 } },
+    { allowance: { ...active.allowance, total: 1_000_001 } },
+    ...[
+      { available: 3 },
+      { pending: 399 },
+      { sessions: -1 },
+      { note: "private-note" },
+    ].map((change) => ({
+      rounds: [{ ...round, research: { ...round.research, ...change } }],
+    })),
+  ]) {
+    await load({ ...active, ...invalid });
+    await expect(log.getByRole("alert")).toContainText("unchanged");
+    await expect(research.locator("summary")).toContainText(
+      "2 completed · 1 available",
+    );
+    await expect(log).not.toContainText("private-note");
+    await load(active);
+    await expect(log.getByRole("alert")).toHaveCount(0);
+  }
   await button(page, "Show example").click();
   await button(page, "Close work log").click();
   await expect(page.getByLabel("Agent name")).toHaveValue("Unsaved work");
@@ -678,6 +762,17 @@ test("the operator work log traces the rollback, preserves edits and rejects uns
   await button(page, "Toggle theme").click();
   await page.goto("/agents.html#work-log");
   await expect(log).toBeVisible();
+  await research.locator("summary").click();
+  await expect(metric("Withheld")).toBeVisible();
+  await expect(metric("Sessions reserved")).toHaveText("3");
+  await expect(log.locator(".wa-scroller")).toContainText(
+    "Next check if running",
+  );
+  expect(
+    await log
+      .locator(".wa-scroller")
+      .evaluate((d) => d.scrollWidth <= d.clientWidth),
+  ).toBe(true);
   await page.screenshot({ path: "evidence/agent-worklog-phone.png" });
   expect(await log.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
   await page.keyboard.press("Escape");

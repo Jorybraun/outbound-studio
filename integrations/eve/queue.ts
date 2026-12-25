@@ -1,0 +1,293 @@
+import { z } from "zod";
+import { randomUUID } from "node:crypto";
+import { toolIds } from "../../app/agents/contract";
+import type { Book } from "./book";
+import { compile, digest } from "./graph";
+import { stateSchema, type Mission } from "./mission";
+import { executeFlow, type Model } from "./operator";
+import { assignArm } from "./outcomes";
+
+export const permission = z.union([
+  z.literal("mission"),
+  z.string().regex(/^[a-f0-9]{64}$/),
+]);
+export type Permission = { scope: string; model: Model };
+export type Context = {
+  config: Mission;
+  inputs: string;
+  signal?: AbortSignal;
+  clock: () => Date;
+  current: () => boolean;
+};
+const day = (d: Date) => d.toISOString().slice(0, 10);
+const notes = z
+  .array(
+    z.strictObject({
+      step: z.string(),
+      field: z.string(),
+      value: z.string().min(1).max(2000),
+      called: z.array(z.enum(toolIds)),
+    }),
+  )
+  .min(1)
+  .max(32);
+
+// Never take a graph, company, arm or tool list from the planner at dispatch.
+// Both operator reads and provider calls require the latest checked input.
+function activeRound(book: Book, context: Context) {
+  const { config } = context;
+  if (book.workspace !== config.workspace || !config.specialistSessions)
+    return null;
+  const configKey = digest(config);
+  function checked() {
+    const s = stateSchema.safeParse(book.standing());
+    if (!s.success) return null;
+    const v = s.data;
+    if (
+      v.phase !== "observing" ||
+      v.paused ||
+      v.config !== configKey ||
+      v.inputs !== context.inputs ||
+      !v.lastCheck ||
+      !v.present
+    )
+      return null;
+    const age = context.clock().getTime() - Date.parse(v.lastCheck);
+    if (age < 0 || age > 7200000) return null;
+    return v;
+  }
+  const state = checked();
+  const trial = state?.trials.at(-1);
+  if (!trial?.seal || !context.current()) return null;
+  const campaign = trial.id;
+  const plan = book.get(campaign);
+  const { experiment } = plan;
+  const a = compile(plan.baseline);
+  const b = compile(plan.candidate);
+  const closes =
+    Date.parse(experiment.startedAt) + experiment.windowDays * 86400000;
+  if (
+    plan.workspace !== book.workspace ||
+    plan.id !== campaign ||
+    trial.seal !== digest(plan) ||
+    experiment.experimentId !== campaign ||
+    a.revision !== experiment.revisionA ||
+    b.revision !== experiment.revisionB ||
+    closes <= context.clock().getTime()
+  )
+    return null;
+  const snapshot = book.snapshot(campaign);
+  const present = new Set(state!.present);
+  const visible = book
+    .inspect(campaign, snapshot)
+    .filter((row) => row.draft && row.arm && present.has(row.companyId));
+  const rows = new Map(snapshot.rows.map((row) => [row.id, row]));
+  const progress = book.research.progress(campaign);
+
+  function route(item: (typeof visible)[number]) {
+    const company = item.companyId;
+    const arm = assignArm(campaign, company);
+    const selected = arm === "A" ? a : b;
+    const row = rows.get(company)!;
+    const agents = item.path
+      .map((id) => selected.nodes.get(id)!)
+      .filter((n) => n.kind === "agent");
+    if (
+      item.arm !== arm ||
+      agents.some(
+        (n) =>
+          n.model !== "workspace/default" ||
+          n.tools.some((tool) => !config.tools.includes(tool)),
+      )
+    )
+      throw Error("Assigned route exceeds the mission permissions.");
+    const source = { ...snapshot, rows: [row] };
+    const expires = Math.min(
+      closes,
+      Math.min(
+        Date.parse(snapshot.asOf),
+        ...Object.values(row.evidence).map((e) => Date.parse(e.observedAt)),
+      ) +
+        config.maxAgeHours * 3600000,
+    );
+    function current() {
+      const s = checked();
+      const active = s?.trials.at(-1);
+      return (
+        !!active &&
+        active.id === campaign &&
+        active.seal === trial!.seal &&
+        !!s?.present?.includes(company) &&
+        digest(book.get(campaign)) === active.seal &&
+        expires > context.clock().getTime() &&
+        book.guard(source).rows[0].evidence.hold.status === "verified" &&
+        context.current()
+      );
+    }
+    return {
+      arm,
+      selected,
+      source,
+      current,
+      agents,
+      expires,
+      work: {
+        company,
+        campaign,
+        revision: selected.revision,
+        sessions: agents.length,
+      },
+    };
+  }
+  return { visible, progress, campaign, route };
+}
+
+// This local read never invokes a provider. Missing, stale and blocked rows
+// cannot be opened by guessing a company ID or using an old campaign.
+export function packets(book: Book, context: Context, company?: string) {
+  const round = activeRound(book, context);
+  if (!round) return { state: "unavailable" };
+  const completed = round.visible.filter(
+    (row) => round.progress.get(row.companyId)?.state === "completed",
+  );
+  if (!company) {
+    const ready = completed
+      .filter((row) => round.route(row).expires > context.clock().getTime())
+      .map(({ companyId, arm }) => ({ companyId, arm }));
+    if (!context.current()) return { state: "unavailable" };
+    return { state: "index", campaign: round.campaign, ready };
+  }
+  const row = completed.find((row) => row.companyId === company);
+  if (!row) return { state: "unavailable" };
+  const { selected, current, agents } = round.route(row);
+  const data = book.research.read(round.campaign, company, selected.revision);
+  const saved = z
+    .strictObject({ notes, draft: z.string(), job: z.string() })
+    .safeParse(data);
+  if (
+    !saved.success ||
+    saved.data.draft !== digest(row.draft) ||
+    saved.data.notes.length !== agents.length ||
+    saved.data.notes.some(
+      (n, i) =>
+        agents[i].id !== n.step ||
+        agents[i].output !== n.field ||
+        n.called.some((tool) => !agents[i].tools.includes(tool)),
+    ) ||
+    !current()
+  )
+    return { state: "unavailable" };
+  return {
+    state: "manual review",
+    campaign: round.campaign,
+    revision: selected.revision,
+    job: saved.data.job,
+    notes: saved.data.notes,
+    ...row,
+  };
+}
+
+export async function dispatchOne(
+  book: Book,
+  context: Context,
+  grant: Permission,
+) {
+  const { config } = context;
+  const budget = config.specialistSessions;
+  const { model, scope } = grant;
+  const allowed =
+    typeof model === "string"
+      ? model === config.model &&
+        !["fixture/offline", "workspace/default"].includes(model)
+      : config.model === "fixture/offline" && !!model;
+  if (!budget || !allowed || !permission.safeParse(scope).success)
+    return { state: "disabled", more: false };
+  const round = activeRound(book, context);
+  if (!round || (scope !== "mission" && scope !== round.campaign))
+    return { state: "unavailable", more: false };
+
+  let limited: "mission limit" | "daily limit" | undefined;
+  const usage = book.research.usage(day(context.clock()));
+  for (const row of round.visible) {
+    if (round.progress.has(row.companyId)) continue;
+    const { selected, source, current, work } = round.route(row);
+    if (!work.sessions) continue;
+    if (work.sessions + usage.used > budget.total) {
+      limited ??= "mission limit";
+      continue;
+    }
+    if (work.sessions + usage.usedToday > budget.daily) {
+      limited = "daily limit";
+      continue;
+    }
+    const date = day(context.clock());
+    const claim = book.research.reserve(work, date, budget, current);
+    if (typeof claim === "string")
+      return { state: claim, more: claim === "busy" || claim === "changed" };
+
+    const job = randomUUID();
+    const lost = new AbortController();
+    const signal = AbortSignal.any([
+      lost.signal,
+      AbortSignal.timeout(240000),
+      ...(context.signal ? [context.signal] : []),
+    ]);
+    const valid = () =>
+      !signal.aborted && date === day(context.clock()) && current();
+    const check = () => {
+      if (!book.research.active(claim) || !valid())
+        throw Error("Research authorization changed.");
+    };
+    book.note(job, "research reserved", {
+      campaign: work.campaign,
+      revision: work.revision,
+      sessions: work.sessions,
+    });
+    const guard = setInterval(() => {
+      try {
+        check();
+      } catch {
+        lost.abort();
+      }
+    }, 1500);
+    let result: object | null = null;
+    try {
+      check();
+      const run = await executeFlow(
+        book,
+        selected.graph,
+        source,
+        work.company,
+        model,
+        { check, job, signal },
+      );
+      if (
+        run.decision.status === "review" &&
+        run.decision.draft &&
+        run.revision === work.revision &&
+        run.notes.length === work.sessions &&
+        digest(run.decision.draft) === digest(row.draft)
+      )
+        result = {
+          notes: notes.parse(run.notes),
+          draft: digest(row.draft),
+          job,
+        };
+    } catch {
+      // Provider text and private inputs are never included in the work log.
+    } finally {
+      clearInterval(guard);
+    }
+    const outcome = book.research.settle(claim, result, valid);
+    book.note(job, "research " + outcome, {
+      campaign: work.campaign,
+      revision: work.revision,
+      next:
+        outcome === "completed"
+          ? "Review evidence, agent notes and exact copy."
+          : "Investigate the interrupted or failed job. No automatic replay.",
+    });
+    return { state: outcome, more: true, job };
+  }
+  return { state: limited ?? "drained", more: false };
+}

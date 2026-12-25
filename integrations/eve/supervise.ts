@@ -4,6 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Book } from "./book";
 import { reviewAdapter } from "./factory";
 import { digest } from "./graph";
+import { dispatchOne, packets, type Permission } from "./queue";
 import {
   suspendOnFault,
   missionSchema,
@@ -35,12 +36,42 @@ function inputs(file: string) {
     observations: json(join(folder, "observations.json")),
   };
 }
-type Host = { model?: CycleInput["model"]; reviewCode?: boolean; now?: Date };
-export async function runFiles(book: Book, file: string, options: Host = {}) {
+type Host = {
+  model?: CycleInput["model"];
+  reviewCode?: boolean;
+  specialists?: Permission;
+  now?: Date;
+  signal?: AbortSignal;
+};
+
+function checkpoint(file: string, options: Host) {
   const source = inputs(file);
   const config = missionSchema.parse(source.config);
   const original = digest(source);
-  return cycleMission(book, config, {
+  return {
+    source,
+    context: {
+      config,
+      signal: options.signal,
+      inputs: digest([source.feed, source.observations]),
+      clock: () => options.now ?? new Date(),
+      current: () =>
+        !options.signal?.aborted && digest(inputs(file)) === original,
+    },
+  };
+}
+
+export function readPackets(
+  book: Book,
+  file: string,
+  company?: string,
+  now?: Date,
+) {
+  return packets(book, checkpoint(file, { now }).context, company);
+}
+export async function runFiles(book: Book, file: string, options: Host = {}) {
+  const { source, context } = checkpoint(file, options);
+  const result = await cycleMission(book, context.config, {
     feed: source.feed,
     observations: source.observations,
     model: options.model,
@@ -48,8 +79,16 @@ export async function runFiles(book: Book, file: string, options: Host = {}) {
     repair: options.reviewCode
       ? async (alias) => reviewAdapter(alias)
       : undefined,
-    stillCurrent: () => digest(inputs(file)) === original,
+    stillCurrent: context.current,
+    signal: options.signal,
   });
+  // The planning lease is released before the first provider call. A second
+  // controller may pause or record new holds while a specialist is working.
+  const research =
+    options.specialists && result.phase === "observing"
+      ? await dispatchOne(book, context, options.specialists)
+      : undefined;
+  return { ...result, research };
 }
 
 // One controller per process. Data changes wake the loop and time boundaries
@@ -66,6 +105,7 @@ export async function supervise(
   let last = "",
     lastError = "";
   while (!signal.aborted) {
+    let wait = interval;
     try {
       const source = inputs(file);
       const key = digest([
@@ -76,10 +116,13 @@ export async function supervise(
       if (key !== last) {
         if (digest(missionSchema.parse(source.config)) !== digest(config))
           throw Error("Configuration changed.");
-        const result = await runFiles(book, file, options);
+        const result = await runFiles(book, file, { ...options, signal });
         report(result);
         lastError = "";
-        if (result.phase !== "busy")
+        if (result.research?.more) {
+          last = "";
+          if (result.research.state !== "busy") wait = Math.min(interval, 1000);
+        } else if (result.phase !== "busy")
           last = digest([
             source,
             new Date().toISOString().slice(0, 13),
@@ -101,7 +144,7 @@ export async function supervise(
       last = "";
     }
     try {
-      await delay(interval, undefined, { signal });
+      await delay(wait, undefined, { signal });
     } catch (error) {
       if (!signal.aborted) throw error;
     }

@@ -7,7 +7,8 @@ import { examples, compile, type Graph } from "./graph";
 import { assignArm, type Receipt } from "./outcomes";
 import { type Mission, status } from "./mission";
 import { report } from "./mission-report";
-import { runFiles } from "./supervise";
+import { runFiles, readPackets } from "./supervise";
+import { demoSpecialist } from "./demo";
 
 export const drillConfig: Mission = {
   format: "studio.mission/v1",
@@ -96,14 +97,24 @@ export async function drill() {
   const file = join(dir, "mission.json"),
     feed = join(dir, "signals.json"),
     evidence = join(dir, "observations.json");
-  writeFileSync(file, JSON.stringify(drillConfig));
+  writeFileSync(
+    file,
+    JSON.stringify({
+      ...drillConfig,
+      specialistSessions: { total: 12, daily: 6 },
+    }),
+  );
   writeFileSync(feed, JSON.stringify(drillFeed(1)));
   writeFileSync(evidence, "[]");
   async function check(at: string) {
     const book = new Book(drillConfig.workspace, dir);
     const now = new Date(at);
     try {
-      const result = await runFiles(book, file, { model: author(), now });
+      const result = await runFiles(book, file, {
+        model: author(),
+        now,
+        specialists: { scope: "mission", model: demoSpecialist() },
+      });
       const state = status(book, now)!;
       const latest = state.trials.at(-1);
       if (!latest) throw Error("Drill did not register an experiment.");
@@ -111,7 +122,25 @@ export async function drill() {
       const drafts = book
         .inspect(plan.id, book.snapshot(plan.id))
         .filter((r) => r.draft).length;
-      return { result, state, plan, drafts, activity: report(book, "example") };
+      const packet = readPackets(
+        book,
+        file,
+        plan.experiment.companyIds[0],
+        now,
+      );
+      const steps = "notes" in packet && packet.notes ? packet.notes.length : 0;
+      if (result.phase === "observing" && steps !== 3)
+        throw Error("The assigned research chain did not complete.");
+      if (result.phase === "lesson revoked" && steps)
+        throw Error("A revoked research packet remained visible.");
+      return {
+        result,
+        state,
+        plan,
+        drafts,
+        steps,
+        activity: report(book, "example"),
+      };
     } finally {
       book.close();
     }
@@ -164,6 +193,7 @@ export async function drill() {
     mode: "Offline drill with scripted Eve and fictional outcomes. No buyer results.",
     first: {
       campaign: id,
+      researchSteps: one.steps,
       assigned: experiment.companyIds.length,
       metrics: one.state.latest,
       baseline: experiment.revisionA,
@@ -171,6 +201,7 @@ export async function drill() {
     },
     next: {
       campaign: two.plan.id,
+      researchSteps: two.steps,
       assigned: two.plan.experiment.companyIds.length,
       baseline: two.plan.experiment.revisionA,
       decision: before.results[0].decision,
@@ -178,6 +209,7 @@ export async function drill() {
     },
     correction: {
       phase: corrected.state.phase,
+      visibleResearchSteps: corrected.steps,
       baseline: corrected.state.baseline,
       availableDrafts: corrected.drafts,
       sessions: corrected.state.sessions,

@@ -84,14 +84,37 @@ Use `npm run --silent studio --` before each command below. Without model author
 | `status --workspace research-example` | Read priorities, deadlines, current phase, outcomes and private work history. A missed heartbeat is visible. |
 | `pause --workspace research-example` or `resume --workspace research-example` | Pause new planning or request a fresh check. Valid outcome batches and holds are still recorded while paused. |
 | `assigned <experiment-id> [company-id] --workspace research-example` | Inspect a saved mission snapshot with current local holds applied. Suspended drafts are hidden. |
-| `candidate <experiment-id> --workspace research-example` | Print the exact proposed graph. Review this definition independently before any model-backed execution. |
+| `candidate <experiment-id> --workspace research-example` | Print the exact proposed graph. Use the exact revision when authorizing a specific experiment. |
 | `report --workspace research-example` | Print the limited `studio.activity/v1` work log. Save stdout to a private JSON file to open in the builder. Only summary counts, times, revision prefixes and constrained statuses are included. |
 
 The mission stores its immutable company snapshot, experiment definitions, receipt records and work history in the local operator database. This database contains private data in plaintext. Protect the checkout and do not commit, share or publish the database. Only named workspaces can run missions. Moving to a separate checkout creates a different store.
 
-**Optional paid planning** requires both `--allow-model` and the matching `STUDIO_EVE_MODEL` in the operator environment. Each reserved session counts even if it fails. There is an hour between retries and three consecutive failures stop planning. The session count cannot guarantee a monetary ceiling. The author receives the objective, program, aggregate counts, requirements, filtered action names and prior in-scope results. There is no automatic specialist dispatch, lead purchase, review approval, messaging or sending. The supervisor proposes and compares graph definitions. Separate explicit execution runs specialists.
+**Optional paid planning** requires both `--allow-model` and the matching `STUDIO_EVE_MODEL` in the operator environment. Each reserved session counts even if it fails. There is an hour between retries and three consecutive failures stop planning. The session count cannot guarantee a monetary ceiling. The author receives the objective, program, aggregate counts, requirements, filtered action names and prior in-scope results. The supervisor never approves drafts, purchases leads or sends messages. Research execution requires the separate permission below.
 
 **Optional repair patches** require `--review-code` in a local Git checkout. For a newly observed, explicitly allowed opening column, the fixed generator writes one adapter, a reproduction and a ticket in a fresh detached worktree. It runs a synthetic check and verifies the patch applies against the base. The private history includes paths. A failed check stops this repair and retries at most three times. Keep the original base to reject a change. No proposed module is loaded into the main app, merged or deployed. The intake reader itself can normalize approved aliases without a patch. General code changes remain outside this mechanism.
+
+### Run assigned research
+
+A standing mission can process companies without one command per company. For a new workspace, add `"specialistSessions": { "daily": 12, "total": 48 }` to the initial mission file if the operator has approved that allowance. Omitting the field disables the queue. Choose limits large enough for both arms. Changing a pinned mission stops the supervisor.
+
+Before enabling provider access, check the company data, provider, permissions, source, and workflow definitions. These commands can incur provider charges. Set `STUDIO_EVE_MODEL` in the host environment to the model in the mission. Keep credentials out of all JSON files.
+
+| Authorization | Behavior |
+| --- | --- |
+| No flags | Local inspection and outcome checks only. |
+| `--allow-model` | Authorize planning within the planning allowance. No automatic specialist calls. |
+| `--allow-model --allow-specialists <experiment-id>` | Process only the exact experiment in this workspace. No planning calls. |
+| `--allow-model --allow-specialists mission` | Delegate planning and research for current and future validated mission graphs within both allowances. This authorizes new specialist purposes and routes using the pinned provider and approved tools. |
+
+Pass these flags only to `cycle /path/to/mission.json` or `supervise /path/to/mission.json`. A cycle checks the inputs and processes at most one company. The supervisor keeps checking for queued work without needing a file change. It stops on Ctrl+C. No operating-system service starts automatically.
+
+Each reservation binds the workspace, experiment, frozen company record, assigned revision and permitted tools. A specialist can disclose the company name, step purpose, prior output and granted projections of that company's evidence to the configured model. Other companies' notes and source rows stay out of its prompt. Reviewers see the named notes separately from the exact template.
+
+The worker reserves one session per agent on the assigned path before making any calls. The full reservation counts even after a failure. The daily boundary is midnight UTC. A long path can wait while a shorter path fits. Check exposure by arm before interpreting results. After three failures or interruptions in a day, new reservations wait until the following UTC day. Each chain has four minutes to finish. An ambiguous interruption, including an expired lease after a crash, requires investigation and is never automatically replayed. Cancellation cannot recall data already disclosed or guarantee that a provider stopped billing. Session limits cannot guarantee a dollar cap.
+
+**Open a research packet** with `npm run --silent studio -- packets /path/to/mission.json` to list available company IDs. Append a company ID to read its assigned revision, evidence, agent notes and exact draft for manual review. This command checks all three mission files. Rerun the controller after an input change. The latest check must be within two hours. A hold, prior contact, changed record, closed window, pause or withdrawn result withholds access. Private notes remain in the local plaintext database. Do not share the output.
+
+**Inspect the queue** in the work log by opening a new aggregate report and expanding **Agent research**. Pending counts eligible unprocessed rows with an agent route at the last check. Available counts completed packets still eligible for review at that check. Withheld counts completed packets no longer available. Failed or interrupted jobs retain the original reservation. Use `history --workspace research-example` to investigate job and step events. Reports exclude individual notes. The offline drill executes one three-agent sample per round. All experiment outcomes in the drill are fictional.
 
 ### How the next experiment is chosen
 

@@ -1,3 +1,4 @@
+import { runBounded, closeBounded } from "./queue-runtime";
 import { projections } from "../../app/agents/records";
 import type { EveLanguageModel } from "eve";
 import { calls } from "eve/events";
@@ -9,6 +10,7 @@ import { evidenceKeys, leadSchema, type Cohort } from "./graph";
 
 type Options = {
   model: string | EveLanguageModel;
+  signal?: AbortSignal;
   onEvent?: (event: { action: string; tool?: string }) => void;
 };
 const handoff = z.strictObject({
@@ -22,6 +24,7 @@ export async function runSpecialist(
   prior: { field: string; value: string } | null,
   options: Options,
 ): Promise<{ field: string; value: string; called: string[] }> {
+  const signal = options.signal ?? AbortSignal.timeout(120000);
   const spec = specialistSchema.parse(agent);
   const lead = leadSchema.parse(row);
   for (const { id } of evidenceKeys) {
@@ -54,6 +57,7 @@ export async function runSpecialist(
           description: entry.description,
           inputSchema: z.strictObject({}),
           execute() {
+            signal.throwIfAborted();
             called.push(name);
             options.onEvent?.({ action: "tool", tool: name });
             return entry.read();
@@ -84,7 +88,7 @@ export async function runSpecialist(
   });
   try {
     options.onEvent?.({ action: "started" });
-    const result = await runtime.run(input);
+    const result = await runBounded(runtime, input, signal);
     if (result.status !== "completed")
       throw Error("Specialist did not complete.");
     const { view } = await runtime.session(result.sessionId).snapshot();
@@ -108,6 +112,6 @@ export async function runSpecialist(
     options.onEvent?.({ action: "failed" });
     throw error;
   } finally {
-    await runtime.close();
+    await closeBounded(runtime, signal);
   }
 }

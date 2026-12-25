@@ -20,6 +20,8 @@ In [Work log](http://127.0.0.1:4179/agents.html#work-log), compare two fictional
 
 The [standing mission instructions](integrations/eve/README.md#run-a-standing-mission) cover local input files, outcome monitoring, planning limits, suppressed drafts, the offline drill and isolated source repairs. The supervisor runs only while explicitly started. Its default mode makes no paid model calls.
 
+Open **Agent research** in a round to see how many companies received completed research, how many results are still available and which cases need investigation. The [optional research queue](integrations/eve/README.md#run-assigned-research) runs assigned specialists under separate daily and lifetime session limits. Individual results stay in the operator’s private store. The example uses scripted responses on one company per round.
+
 ## Try the independent loop preview
 
 This preview uses four fictional openings in the browser. It does not need the Python worker, account exports, a model or a linter. After installing the Node dependencies and building the static UI, run `python3 -B preview_server.py` and open [Loops](http://127.0.0.1:4179/preview.html). The main editor also links to **Loop preview** in this branch.

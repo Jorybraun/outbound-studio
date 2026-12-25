@@ -1,3 +1,4 @@
+import { ResearchStore } from "./queue-store";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { mkdirSync } from "node:fs";
@@ -38,6 +39,7 @@ const time = () => new Date().toISOString();
 export class ThinArm extends Error {}
 export class Book {
   private db: DatabaseSync;
+  readonly research: ResearchStore;
   readonly workspace: string;
   constructor(scope: string, directory = join(__dirname, "evidence")) {
     this.workspace = workspace.parse(scope);
@@ -53,6 +55,9 @@ export class Book {
    CREATE TABLE IF NOT EXISTS log(seq INTEGER PRIMARY KEY,workspace TEXT,at TEXT,job TEXT,action TEXT,payload TEXT);
    CREATE TABLE IF NOT EXISTS lessons(workspace TEXT,campaign TEXT,result TEXT,PRIMARY KEY(workspace,campaign));
   `);
+    this.research = new ResearchStore(this.db, this.workspace, (run) =>
+      this.transaction(run),
+    );
   }
   close() {
     this.db.close();
@@ -136,6 +141,15 @@ export class Book {
       { ...this.get(id).experiment, receipts: this.evidence(id) },
       at,
     );
+  }
+  // Export a consistent snapshot even when another process is reserving work.
+  readSnapshot<T>(run: () => T) {
+    this.db.exec("BEGIN");
+    try {
+      return run();
+    } finally {
+      this.db.exec("ROLLBACK");
+    }
   }
   private transaction<T>(run: () => T) {
     this.db.exec("BEGIN IMMEDIATE");
@@ -540,23 +554,29 @@ export class Book {
     );
     const current = this.standing() as {
       phase: string;
+      present?: string[];
       trials: { id: string }[];
     } | null;
     const paused =
       current?.trials.some((t) => t.id === id) &&
       (current.phase !== "observing" || current.trials.at(-1)?.id !== id);
+    const present =
+      current?.present && current.trials.some((t) => t.id === id)
+        ? new Set(current.present)
+        : undefined;
     const safe = this.applyHolds(normalized, contacted);
     const a = assess(plan.baseline, safe),
       b = assess(plan.candidate, safe);
     return safe.rows.map((row, i) => {
       const arm = assigned.has(row.id) ? assignArm(id, row.id) : null;
       const d: Decision = arm === "A" ? a.decisions[i] : b.decisions[i];
+      const suspended = paused || (present && !present.has(row.id));
       const visible =
-        d.status === "review" && arm && !contacted.has(row.id) && !paused;
+        d.status === "review" && arm && !contacted.has(row.id) && !suspended;
       const status =
         contacted.has(row.id) && d.status === "review"
           ? "contacted"
-          : paused && arm && d.status === "review"
+          : suspended && arm && d.status === "review"
             ? "suspended"
             : !arm && d.status === "review"
               ? "outside experiment"

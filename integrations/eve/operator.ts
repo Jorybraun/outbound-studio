@@ -17,6 +17,7 @@ import {
   type Graph,
 } from "./graph";
 import { runSpecialist } from "./specialist";
+import { runBounded, closeBounded } from "./queue-runtime";
 
 export type Model = string | EveLanguageModel;
 type Proposal = { graph: Graph; hypothesis: string; revision: string };
@@ -31,6 +32,7 @@ export async function design(
   days = 14,
   mission?: {
     token: string;
+    signal?: AbortSignal;
     baseline: Graph;
     at: string;
     context: object;
@@ -39,6 +41,10 @@ export async function design(
     commit: (plan: Campaign) => object;
   },
 ) {
+  const signal = AbortSignal.any([
+    AbortSignal.timeout(240000),
+    ...(mission?.signal ? [mission.signal] : []),
+  ]);
   const request = z.string().trim().min(5).max(4000).parse(brief);
   const cohort = cohortSchema.parse(source);
   const baseline = mission?.baseline ?? start();
@@ -55,6 +61,7 @@ export async function design(
         "Read Studio's baseline, allowed tools, ordered evidence rules, aggregate stops and prior workspace lessons.",
       inputSchema: z.strictObject({}),
       execute() {
+        signal.throwIfAborted();
         loaded = true;
         book.note(job, "context inspected", {
           lessons: observed.length,
@@ -79,6 +86,7 @@ export async function design(
         hypothesis: z.string().trim().min(5).max(350),
       }),
       execute({ workflow, hypothesis }) {
+        signal.throwIfAborted();
         if (!loaded || selected.length || ++attempts > 3)
           return {
             error:
@@ -138,6 +146,7 @@ export async function design(
         revision: z.string().regex(/^[a-f0-9]{64}$/),
       }),
       execute({ revision }) {
+        signal.throwIfAborted();
         if (!proposals.has(revision) || selected.length)
           return { error: "Choose one successfully compared revision once." };
         selected.push(revision);
@@ -171,7 +180,7 @@ export async function design(
     },
   });
   try {
-    const result = await runtime.run(request);
+    const result = await runBounded(runtime, request, signal);
     const { view } = await runtime.session(result.sessionId).snapshot();
     const invoked = calls(view);
     const winner = proposals.get(selected[0]);
@@ -183,6 +192,7 @@ export async function design(
       )
     )
       throw Error("No validated selection.");
+    signal.throwIfAborted();
     const plan = book.register(
       job,
       request,
@@ -210,7 +220,7 @@ export async function design(
       "Planning stopped without a validated experiment. Check local history.",
     );
   } finally {
-    await runtime.close();
+    await closeBounded(runtime, signal);
   }
 }
 
@@ -220,13 +230,14 @@ export async function executeFlow(
   source: Cohort,
   companyId: string,
   model: Model,
+  dispatch?: { check: () => void; job: string; signal: AbortSignal },
 ) {
   const { graph, nodes, revision } = compile(input);
   const cohort = cohortSchema.parse(source);
   const company = cohort.rows.find((row) => row.id === companyId);
   if (!company) throw Error("Unknown company in this snapshot.");
   const scope = { ...cohort, rows: [company] };
-  const job = crypto.randomUUID();
+  const job = dispatch?.job ?? crypto.randomUUID();
   const check = () => assess(graph, book.guard(scope)).decisions[0];
   const first = check();
   const notes: Array<{
@@ -238,7 +249,11 @@ export async function executeFlow(
   const record = (decision: typeof first) => {
     book.note(
       job,
-      decision.status === "review" ? "awaiting review" : "stopped",
+      decision.status === "review"
+        ? dispatch
+          ? "chain prepared"
+          : "awaiting review"
+        : "stopped",
       {
         revision,
         status: decision.status,
@@ -275,16 +290,21 @@ export async function executeFlow(
   }
   let prior: { field: string; value: string } | null = null;
   for (const agent of agents) {
+    dispatch?.check();
     const fresh = check();
     if (fresh.status !== "review") return record(fresh);
     const spec = typeof model === "string" ? { ...agent, model } : agent;
     const note = await runSpecialist(spec, company, prior, {
       model,
-      onEvent: ({ action, tool }) =>
-        book.note(job, "agent " + action, { step: agent.id, tool, revision }),
+      signal: dispatch?.signal,
+      onEvent: ({ action, tool }) => {
+        if (action !== "failed") dispatch?.check();
+        book.note(job, "agent " + action, { step: agent.id, tool, revision });
+      },
     });
     notes.push({ step: agent.id, ...note });
     prior = { field: note.field, value: note.value };
   }
+  dispatch?.check();
   return record(check());
 }

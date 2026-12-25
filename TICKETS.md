@@ -152,3 +152,18 @@ Every change starts with a ticket. A proposal records an idea and its acceptance
 - Open the work log from the builder. Show the next action, each experiment's counts, the decision and evidence behind the next baseline or rollback. Distinguish the offline drill from any local workspace report.
 - Export a strictly limited report containing counts, hold reasons and revisions. Exclude raw contact and event data, prompts, drafts, secret values and local paths. Use the CLI drill to generate a small, reproducible synthetic example. Read selected reports locally and keep edits intact on a bad import.
 - Test the drill and its public example against the same decisions. Verify report import, errors, theme and phone layout in the existing headless preview tests.
+
+## OS-019 · Run the assigned specialists without per-company commands
+
+**Selected.** Owner — Studio operator. Write paths TICKETS.md, docs/operator-goal.md, integrations/eve/{book.ts,queue*.ts,operator.ts,specialist.ts,cli.ts,cli.test.ts,mission.ts,mission-drill.ts,supervise.ts,supervise.test.ts,README.md} and ignored evidence/. Work only on prototype/loop-preview. Use scripted providers and fictional data.
+
+- Give the standing supervisor an optional, separately authorized queue with durable total and daily specialist-session allowances. Support a specific verified experiment or explicit delegation to all validated graphs under a pinned mission. Verify the snapshot, current evidence, tool grants, exact assigned graph, identity, model, window, status and holds. Preserve draft-only review.
+- Claim one company at a time, reserve before dispatch, wake for further work even with unchanged files, log step outcomes, and persist completed named results privately. Reject stale completions and ambiguous repeats, including concurrent workers, pause, new contacts, changed files, late corrections and expired leases. Prove restart, budget, failure isolation and recovery using the real embedded Eve API with a controlled model.
+- Read individual research packets only with current evidence. Keep agent notes separate from reviewed copy. No delivery, paid calls, remote collection, installation, production writes or deployments during verification.
+
+## OS-020 · Show the work agents actually completed
+
+**Selected.** Owner — Studio editor. Write paths TICKETS.md, README.md, app/agents/{activity.ts,activity-view.tsx,activity.css,example-activity.json}, browser/preview.spec.ts, integrations/eve/{mission-report.ts,mission-drill.ts,supervise.test.ts,queue.test.ts,README.md} and ignored evidence/. Preserve the existing builder, funnel and original app.
+
+- Show completed research, remaining work, withheld results and investigations by round alongside the experiment. Show the next check and daily priorities. Keep reports limited to aggregates and reject unsafe imports. Demonstrate two rounds and a reversal with fictional data.
+- Verify the work log on desktop and phone, including a local report snapshot, legacy reports, invalid input and unsaved edits. Compare the example against a fresh offline run.

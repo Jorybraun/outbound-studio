@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { limits } from "./queue-store";
 import { start } from "../../app/agents/chain";
 import { toolIds } from "../../app/agents/contract";
 import { Book, ThinArm, workspace, type Campaign } from "./book";
@@ -13,6 +14,7 @@ export const missionSchema = z.strictObject({
   source: feedSchema,
   objective: z.string().trim().min(5).max(2400),
   days: z.int().min(1).max(365),
+  specialistSessions: limits.optional(),
   maxPlanningSessions: z.int().min(1).max(100),
   maxAgeHours: z.int().min(1).max(8760),
   tools: z.array(z.enum(toolIds)).max(toolIds.length),
@@ -23,11 +25,15 @@ export const missionSchema = z.strictObject({
 });
 export type Mission = z.infer<typeof missionSchema>;
 const trial = z.strictObject({
+  seal: z.string().optional(),
   id: z.string(),
   learned: z.string().nullable(),
   selected: z.enum(["A", "B"]).optional(),
 });
-const stateSchema = z.strictObject({
+export const stateSchema = z.strictObject({
+  specialistSessions: limits.optional(),
+  inputs: z.string().optional(),
+  present: z.array(z.string()).optional(),
   version: z.literal(1),
   config: z.string(),
   trials: z.array(trial),
@@ -69,6 +75,7 @@ function root(config: Mission) {
 function initial(c: Mission): State {
   return {
     config: digest(c),
+    specialistSessions: c.specialistSessions,
     version: 1,
     trials: [],
     sessions: 0,
@@ -125,6 +132,9 @@ function workContext(book: Book) {
     "agent started",
     "agent failed",
     "agent completed",
+    "research completed",
+    "research failed",
+    "research interrupted",
     "proposal compared",
     "planning stopped",
     "proposal rejected",
@@ -147,7 +157,7 @@ function workContext(book: Book) {
 export function status(book: Book, now = new Date()) {
   const saved = book.standing();
   if (!saved) return null;
-  const s = stateSchema.parse(saved);
+  const { present: _ids, inputs: _input, ...s } = stateSchema.parse(saved);
   const at = now.toISOString();
   const nextCheck = s.lastCheck
     ? new Date(
@@ -174,6 +184,7 @@ export function pauseMission(book: Book, pause: boolean) {
   if (!token) throw Error("Controller is active.");
   try {
     const state = stateSchema.parse(book.standing());
+    book.research.interrupt();
     state.paused = pause;
     state.phase = pause ? "paused" : "resuming";
     state.next = pause
@@ -195,6 +206,7 @@ export function suspendOnFault(book: Book) {
   try {
     const s = stateSchema.safeParse(book.standing());
     if (!s.success) return;
+    book.research.interrupt();
     book.saveStanding(token, {
       ...s.data,
       phase: "controller blocked",
@@ -213,6 +225,7 @@ export type CycleInput = {
   // Optional trusted host hook. A model cannot select a path or execute code.
   repair?: (alias: string) => Promise<{ ticket: string; revision: string }>;
   stillCurrent?: () => boolean;
+  signal?: AbortSignal;
 };
 export async function cycleMission(
   book: Book,
@@ -245,6 +258,11 @@ export async function cycleMission(
         at,
       });
     s.lastCheck = at;
+    if (c.specialistSessions) {
+      s.inputs = digest([input.feed, input.observations]);
+      s.present = [];
+    }
+    let currentRows = new Map<string, string>();
     const finish = (
       phase: string,
       next: string,
@@ -259,6 +277,15 @@ export async function cycleMission(
         s.trials.length,
       ]);
       const replayed = s.lastDigest === key;
+      const active = s.trials.at(-1);
+      if (phase === "observing" && active && c.specialistSessions) {
+        // A verified row can disappear or change without failing a check.
+        // Never let an updated owner inherit the prior owner's assignment.
+        s.present = book
+          .snapshot(active.id)
+          .rows.filter((row) => currentRows.get(row.id) === digest(row))
+          .map((row) => row.id);
+      }
       Object.assign(s, { phase, next, lastDigest: key, latest: metrics });
       book.saveStanding(token, s);
       if (!replayed)
@@ -327,6 +354,8 @@ export async function cycleMission(
         "Supply a current snapshot with a valid observation time.",
         { asOf: cohort.asOf, oldEvidence },
       );
+    if (c.specialistSessions)
+      currentRows = new Map(cohort.rows.map((row) => [row.id, digest(row)]));
     if (bad)
       return finish(
         "observations blocked",
@@ -534,18 +563,26 @@ export async function cycleMission(
         failures: 0,
         phase: "observing",
         next: "Inspect assigned drafts.",
-        trials: [...s.trials, { id: plan.id, learned: null }],
+        trials: [
+          ...s.trials,
+          { id: plan.id, learned: null, seal: digest(plan) },
+        ],
       };
     };
     try {
       const plan = await design(book, c.objective, pool, input.model, c.days, {
         token,
+        signal: input.signal,
         baseline,
         at,
         lessons: learned.slice(-12),
         context: {
           rules: contextRules,
           grants: c.tools,
+          specialistSessions: c.specialistSessions,
+          reserved: c.specialistSessions
+            ? book.research.usage(at.slice(0, 10))
+            : undefined,
           baseline: s.baseline,
           work: workContext(book),
           source: c.source.id,

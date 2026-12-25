@@ -57,6 +57,10 @@ test("CLI moves a saved flow through offline Eve, static review and restart with
     () => run("history", "--workspace", "sample"),
     /Only offline fixtures/,
   );
+  assert.throws(
+    () => run("cycle", "mission.json", "--allow-specialists", "mission"),
+    /Specialist dispatch requires/,
+  );
   const result = run("demo");
   assert.equal(result.execution.decision.status, "review");
   assert.equal(result.execution.notes.length, 3);

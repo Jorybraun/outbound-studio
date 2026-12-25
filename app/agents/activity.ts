@@ -45,6 +45,31 @@ const arm = z
 const stage = z
   .strictObject({ companies: n, held: n, research: n, excluded: n, review: n })
   .refine((v) => v.held + v.research + v.excluded + v.review === v.companies);
+const limit = z.int().nonnegative().max(1_000_000);
+const allowance = z
+  .strictObject({ daily: limit, total: limit, usedToday: limit, used: limit })
+  .refine(
+    (v) =>
+      v.usedToday <= v.daily &&
+      v.daily <= v.total &&
+      v.usedToday <= v.used &&
+      v.used <= v.total,
+  );
+const research = z
+  .strictObject({
+    completed: n,
+    available: n,
+    failed: n,
+    interrupted: n,
+    running: n,
+    pending: n,
+    sessions: n,
+  })
+  .refine(
+    (r) =>
+      r.available <= r.completed &&
+      r.sessions >= r.completed + r.running + r.failed + r.interrupted,
+  );
 const round = z
   .strictObject({
     started: z.iso.datetime(),
@@ -57,46 +82,66 @@ const round = z
     decision: z.enum(["pending", "inconclusive", "A", "B"]),
     holds: z.strictObject({ hold: n, policy: n, conflict: n, copy: n }),
     intake: stage,
+    research: research.optional(),
     available: n,
   })
   .refine(
     (t) =>
       t.A.assigned + t.B.assigned === t.intake.review &&
       t.available <= t.intake.review &&
+      (!t.research ||
+        (t.research.available <= t.available &&
+          t.research.completed +
+            t.research.failed +
+            t.research.interrupted +
+            t.research.running +
+            t.research.pending <=
+            t.intake.review)) &&
       Object.values(t.holds).reduce((sum, x) => sum + x, 0) === t.intake.held,
   );
 const phase = z.enum(
   Object.keys(actions) as [keyof typeof actions, ...(keyof typeof actions)[]],
 );
-export const activitySchema = z.strictObject({
-  format: z.literal("studio.activity/v1"),
-  mode: z.enum(["example", "local"]),
-  checked: z.iso.datetime(),
-  phase,
-  baseline: revision,
-  sessions: n,
-  rounds: z.array(round).max(100),
-  work: z
-    .array(
-      z.strictObject({
-        at: z.iso.datetime(),
-        action: z.enum([
-          "check",
-          "baseline",
-          "retain",
-          "gap",
-          "repair",
-          "day",
-          "experiment",
-          "retry",
-          "suspend",
-          "resume",
-          "controller",
-        ]),
-        phase: phase.optional(),
-        count: n.optional(),
-      }),
-    )
-    .max(50),
-});
+export const activitySchema = z
+  .strictObject({
+    format: z.literal("studio.activity/v1"),
+    mode: z.enum(["example", "local"]),
+    checked: z.iso.datetime(),
+    phase,
+    baseline: revision,
+    sessions: n,
+    allowance: allowance.optional(),
+    rounds: z.array(round).max(100),
+    work: z
+      .array(
+        z.strictObject({
+          at: z.iso.datetime(),
+          action: z.enum([
+            "check",
+            "baseline",
+            "retain",
+            "gap",
+            "repair",
+            "day",
+            "experiment",
+            "retry",
+            "suspend",
+            "resume",
+            "controller",
+          ]),
+          phase: phase.optional(),
+          count: n.optional(),
+        }),
+      )
+      .max(50),
+  })
+  .refine((v) =>
+    v.allowance
+      ? v.rounds.every((r) => r.research) &&
+        v.rounds.reduce(
+          (total, r) => total + (r.research?.sessions ?? 0),
+          0,
+        ) === v.allowance.used
+      : v.rounds.every((r) => !r.research),
+  );
 export type Activity = z.infer<typeof activitySchema>;

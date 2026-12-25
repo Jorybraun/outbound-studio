@@ -5,6 +5,12 @@
   "phase": "lesson revoked",
   "baseline": "1fcb3fddd3",
   "sessions": 2,
+  "allowance": {
+    "daily": 6,
+    "total": 12,
+    "usedToday": 3,
+    "used": 6
+  },
   "rounds": [
     {
       "started": "2026-01-02T00:00:00.000Z",
@@ -43,6 +49,15 @@
         "research": 1372,
         "excluded": 346,
         "review": 399
+      },
+      "research": {
+        "completed": 1,
+        "available": 0,
+        "failed": 0,
+        "interrupted": 0,
+        "running": 0,
+        "pending": 0,
+        "sessions": 3
       },
       "available": 0
     },
@@ -83,6 +98,15 @@
         "research": 1372,
         "excluded": 346,
         "review": 399
+      },
+      "research": {
+        "completed": 1,
+        "available": 0,
+        "failed": 0,
+        "interrupted": 0,
+        "running": 0,
+        "pending": 0,
+        "sessions": 3
       },
       "available": 0
     }
