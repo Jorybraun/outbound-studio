@@ -634,3 +634,52 @@ test("recover a damaged layout independently and preserve unreadable storage on 
     ),
   ).toBe(true);
 });
+
+test("the operator work log traces the rollback, preserves edits and rejects unsafe reports", async ({
+  page,
+}) => {
+  await page.getByRole("link", { name: "Agents", exact: true }).click();
+  await page.getByLabel("Agent name").fill("Unsaved work");
+  await button(page, "Work log").click();
+  const log = page.getByRole("dialog", { name: "Operator work log" });
+  await expect(log).toContainText("Offline example");
+  await expect(log).toContainText("2,400 companies");
+  await expect(log).toContainText("Previously chose B");
+  await page.screenshot({ path: "evidence/agent-worklog.png" });
+  await log.getByText("Why 283 were held").click();
+  await expect(log).toContainText("Supplier policy unresolved · 148");
+  await log.getByText("Why 283 were held").click();
+  await button(page, "Round 2").click();
+  await expect(log).toContainText("On hold");
+  await log.getByText("Revision details").click();
+  await expect(log).toContainText("0 drafts available");
+  const example = JSON.parse(
+    readFileSync("app/agents/example-activity.json", "utf8"),
+  );
+  const load = async (data: unknown) =>
+    page
+      .getByLabel("Open activity report")
+      .setInputFiles({
+        name: "example.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(JSON.stringify(data)),
+      });
+  await load({ ...example, rows: [{ email: "never@example.invalid" }] });
+  await expect(log.getByRole("alert")).toContainText("unchanged");
+  await expect(log).not.toContainText("never@example.invalid");
+  await load({ ...example, mode: "local", phase: "paused" });
+  await expect(log).toContainText("Local snapshot");
+  await expect(log).toContainText("paused planning");
+  await button(page, "Show example").click();
+  await button(page, "Close work log").click();
+  await expect(page.getByLabel("Agent name")).toHaveValue("Unsaved work");
+  await button(page, "Discard").click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button(page, "Toggle theme").click();
+  await page.goto("/agents.html#work-log");
+  await expect(log).toBeVisible();
+  await page.screenshot({ path: "evidence/agent-worklog-phone.png" });
+  expect(await log.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(log).not.toBeVisible();
+});

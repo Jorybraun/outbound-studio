@@ -1,0 +1,611 @@
+import { z } from "zod";
+import { start } from "../../app/agents/chain";
+import { toolIds } from "../../app/agents/contract";
+import { Book, ThinArm, workspace, type Campaign } from "./book";
+import { feedSchema, readFeed } from "./feed";
+import { compile, digest, assess, type Graph, type Cohort } from "./graph";
+import { design, type Model } from "./operator";
+import { receiptSchema } from "./outcomes";
+
+export const missionSchema = z.strictObject({
+  format: z.literal("studio.mission/v1"),
+  workspace,
+  source: feedSchema,
+  objective: z.string().trim().min(5).max(2400),
+  days: z.int().min(1).max(365),
+  maxPlanningSessions: z.int().min(1).max(100),
+  maxAgeHours: z.int().min(1).max(8760),
+  tools: z.array(z.enum(toolIds)).max(toolIds.length),
+  model: z
+    .string()
+    .regex(/^[\w.-]+\/[\w.-]+$/)
+    .max(100),
+});
+export type Mission = z.infer<typeof missionSchema>;
+const trial = z.strictObject({
+  id: z.string(),
+  learned: z.string().nullable(),
+  selected: z.enum(["A", "B"]).optional(),
+});
+const stateSchema = z.strictObject({
+  version: z.literal(1),
+  config: z.string(),
+  trials: z.array(trial),
+  sessions: z.int(),
+  failures: z.int(),
+  repairFailure: z
+    .strictObject({
+      at: z.iso.datetime(),
+      attempts: z.int(),
+      alias: z.string(),
+    })
+    .nullable()
+    .default(null),
+  smallPool: z.string().nullable().default(null),
+  lastAttempt: z.string().nullable(),
+  lastCheck: z.string().nullable(),
+  lastDigest: z.string().nullable(),
+  phase: z.string(),
+  next: z.string(),
+  paused: z.boolean(),
+  baseline: z.string(),
+  repairs: z.array(z.string()),
+  latest: z.record(z.string(), z.unknown()),
+});
+type State = z.infer<typeof stateSchema>;
+type Batch = z.infer<typeof batch>;
+const batch = z.strictObject({
+  campaign: z.string().regex(/^[0-9a-f]{64}$/),
+  receipts: z.array(receiptSchema).max(50000),
+});
+const hour = 3600000;
+function root(config: Mission) {
+  const original = start();
+  for (const node of original.nodes)
+    if (node.kind === "agent")
+      node.tools = node.tools.filter((id) => config.tools.includes(id));
+  return compile(original);
+}
+function initial(c: Mission): State {
+  return {
+    config: digest(c),
+    version: 1,
+    trials: [],
+    sessions: 0,
+    failures: 0,
+    repairFailure: null,
+    smallPool: null,
+    lastAttempt: null,
+    lastCheck: null,
+    lastDigest: null,
+    phase: "new",
+    paused: false,
+    baseline: root(c).revision,
+    repairs: [],
+    latest: {},
+    next: "Inspect the source and plan a paired experiment.",
+  };
+}
+const contextRules = {
+  format: "studio.outbound/v1",
+  unit: "one stable company ID",
+  target: "qualified conversations per assigned company",
+  stop: "All evidence checks must pass before agents or drafts. Holds and prior contacts take precedence.",
+  uncertainty:
+    "If an inconclusive comparison had strong exposure and no harms, keep the original control, explain why the new test differs and never claim a winner.",
+  evidence:
+    "Keep every eligible company in both arms. Vary the draft for all of them, with at most 65 words. Do not repeat retired copy.",
+  authority:
+    "Drafts only. A human reviews the exact text. No external commands, sending, deployment or expansion of tool grants.",
+};
+const requiredCoverage = 0.8;
+const fingerprint = (r: ReturnType<Book["outcome"]>) =>
+  digest([r.decision, r.arms, r.unmatched]);
+const copy = (g: Graph) =>
+  digest(
+    g.nodes.filter((n) => n.kind === "draft").map((n) => [n.subject, n.body]),
+  );
+function lesson(book: Book, id: string, at: string) {
+  const plan = book.get(id),
+    r = book.outcome(id, at);
+  return {
+    id,
+    decision: r.decision,
+    reason: r.reason,
+    hypothesis: plan.hypothesis,
+    arms: r.arms,
+    closesAt: r.closesAt,
+    revisionA: plan.experiment.revisionA,
+    revisionB: plan.experiment.revisionB,
+  };
+}
+function workContext(book: Book) {
+  // Do not give a model arbitrary log text, names, record keys, paths or error strings.
+  const actions = new Set([
+    "agent started",
+    "agent failed",
+    "agent completed",
+    "proposal compared",
+    "planning stopped",
+    "proposal rejected",
+    "experiment registered",
+    "evidence evaluated",
+    "execution blocked",
+    "awaiting review",
+    "stopped",
+    "mission check",
+    "mission paused",
+    "missed checks",
+  ]);
+  return book
+    .history(100)
+    .filter((r) => actions.has(r.action))
+    .slice(0, 25)
+    .map(({ seq, at, action }) => ({ seq, at, action }));
+}
+
+export function status(book: Book, now = new Date()) {
+  const saved = book.standing();
+  if (!saved) return null;
+  const s = stateSchema.parse(saved);
+  const at = now.toISOString();
+  const nextCheck = s.lastCheck
+    ? new Date(
+        (Math.floor(Date.parse(s.lastCheck) / hour) + 1) * hour,
+      ).toISOString()
+    : null;
+  return {
+    priorities: [
+      s.next,
+      "Recheck source permissions, freshness and new holds.",
+      "Review outcome attribution and campaign coverage.",
+    ],
+    nextCheck,
+    workspace: book.workspace,
+    ...s,
+    overdue:
+      !!s.lastCheck && now.getTime() - Date.parse(s.lastCheck) > 2 * hour,
+    results: s.trials.map((t) => lesson(book, t.id, at)),
+    work: book.history(40),
+  };
+}
+export function pauseMission(book: Book, pause: boolean) {
+  const token = book.acquire();
+  if (!token) throw Error("Controller is active.");
+  try {
+    const state = stateSchema.parse(book.standing());
+    state.paused = pause;
+    state.phase = pause ? "paused" : "resuming";
+    state.next = pause
+      ? "Automation suspended by operator. Existing holds remain in force."
+      : "Recheck all evidence before continuing.";
+    state.lastDigest = null;
+    book.saveStanding(token, state);
+    book.note("mission", pause ? "mission paused" : "mission resumed", {
+      next: state.next,
+    });
+  } finally {
+    book.release(token);
+  }
+}
+
+export function suspendOnFault(book: Book) {
+  const token = book.acquire();
+  if (!token) return;
+  try {
+    const s = stateSchema.safeParse(book.standing());
+    if (!s.success) return;
+    book.saveStanding(token, {
+      ...s.data,
+      phase: "controller blocked",
+      lastDigest: null,
+      next: "Restore the pinned configuration or check storage before retrying.",
+    });
+  } finally {
+    book.release(token);
+  }
+}
+export type CycleInput = {
+  feed: unknown;
+  observations: unknown;
+  now?: Date;
+  model?: Model;
+  // Optional trusted host hook. A model cannot select a path or execute code.
+  repair?: (alias: string) => Promise<{ ticket: string; revision: string }>;
+  stillCurrent?: () => boolean;
+};
+export async function cycleMission(
+  book: Book,
+  config: Mission,
+  input: CycleInput,
+) {
+  const c = missionSchema.parse(config);
+  if (c.workspace !== book.workspace)
+    throw Error("Wrong workspace for this mission.");
+  const now = input.now ?? new Date(),
+    at = now.toISOString();
+  const token = book.acquire();
+  if (!token) return { phase: "busy", next: "Another worker has the lease." };
+  try {
+    const saved = book.standing();
+    const s = saved ? stateSchema.parse(saved) : initial(c);
+    if (s.config !== digest(c))
+      throw Error("Configuration differs from the saved mission.");
+    if (s.lastCheck && at < s.lastCheck) throw Error("Clock moved backwards.");
+    const previous = s.lastCheck;
+    const missed = previous
+      ? Math.floor(now.getTime() / hour) -
+        Math.floor(Date.parse(previous) / hour) -
+        1
+      : 0;
+    if (missed > 0)
+      book.note("mission", "missed checks", {
+        hours: missed,
+        since: previous,
+        at,
+      });
+    s.lastCheck = at;
+    const finish = (
+      phase: string,
+      next: string,
+      metrics: Record<string, unknown> = {},
+    ) => {
+      const key = digest([
+        at.slice(0, 13),
+        phase,
+        next,
+        metrics,
+        s.sessions,
+        s.trials.length,
+      ]);
+      const replayed = s.lastDigest === key;
+      Object.assign(s, { phase, next, lastDigest: key, latest: metrics });
+      book.saveStanding(token, s);
+      if (!replayed)
+        book.note("mission", "mission check", { at, phase, next, ...metrics });
+      return { phase, next, replayed, metrics };
+    };
+    // Process observations before planning. An outage cannot hide newly supplied opt-outs.
+    if (s.trials.length)
+      book.saveStanding(token, {
+        ...s,
+        phase: "checking",
+        next: "Revalidating observations and holds.",
+      });
+    let bad = 0;
+    const observations = z
+      .array(z.unknown())
+      .max(1000)
+      .safeParse(input.observations);
+    if (!observations.success) bad++;
+    else
+      for (const value of observations.data) {
+        const parsed = batch.safeParse(value);
+        if (
+          !parsed.success ||
+          !s.trials.some((t) => t.id === parsed.data.campaign)
+        ) {
+          bad++;
+          continue;
+        }
+        const { campaign, receipts }: Batch = parsed.data;
+        try {
+          book.record(campaign, receipts, at, token);
+        } catch {
+          bad++;
+        }
+      }
+    book.tick(now);
+    let parsed: ReturnType<typeof readFeed>;
+    try {
+      parsed = readFeed(input.feed, c.source);
+    } catch (e) {
+      const reason =
+        e instanceof z.ZodError
+          ? "Source schema or evidence is invalid."
+          : e instanceof Error
+            ? e.message
+            : "Source unavailable.";
+      return finish("source blocked", "Fix the source before retrying.", {
+        source: c.source.id,
+        reason,
+      });
+    }
+    const { cohort, alias, droppedDuplicates } = parsed;
+    const age = now.getTime() - Date.parse(cohort.asOf);
+    book.honorHolds(cohort);
+    const oldEvidence = cohort.rows.filter((row) =>
+      Object.values(row.evidence).some(
+        (e) =>
+          e.status === "verified" &&
+          now.getTime() - Date.parse(e.observedAt) > c.maxAgeHours * hour,
+      ),
+    ).length;
+    if (age < 0 || age > c.maxAgeHours * hour || oldEvidence)
+      return finish(
+        "source expired",
+        "Supply a current snapshot with a valid observation time.",
+        { asOf: cohort.asOf, oldEvidence },
+      );
+    if (bad)
+      return finish(
+        "observations blocked",
+        "Resolve the rejected observation batches before planning.",
+        { bad },
+      );
+    if (s.paused)
+      return finish("paused", "Automation suspended by the operator.");
+    let baseline = root(c).graph;
+    const retired = new Set([copy(baseline)]);
+    const learned: object[] = [];
+    for (const t of s.trials) {
+      const trial = book.get(t.id),
+        r = book.outcome(t.id, at);
+      retired.add(copy(trial.candidate));
+      const evidence = fingerprint(r);
+      if (t.learned && t.learned !== evidence) {
+        s.baseline = trial.experiment.revisionA;
+        return finish(
+          "lesson revoked",
+          "Late evidence changed a prior decision. Revert to its control and quarantine dependent proposals.",
+          { campaign: t.id, rollback: s.baseline },
+        );
+      }
+      if (r.arms.A.contaminated || r.arms.B.contaminated || r.unmatched)
+        return finish(
+          "attribution blocked",
+          "Check crossovers and outcomes without a prior contact.",
+          {
+            campaign: t.id,
+            unmatched: r.unmatched,
+            contaminated: r.arms.A.contaminated + r.arms.B.contaminated,
+          },
+        );
+      if (r.decision === "pending")
+        return finish(
+          "observing",
+          "Await confirmed observations until the fixed window closes.",
+          {
+            campaign: t.id,
+            closesAt: r.closesAt,
+            contacts: r.arms.A.contacted + r.arms.B.contacted,
+          },
+        );
+      if (
+        (r.decision === "inconclusive" &&
+          r.arms.A.hardBounces +
+            r.arms.B.hardBounces +
+            r.arms.A.optOuts +
+            r.arms.B.optOuts +
+            r.arms.A.wrongTeam +
+            r.arms.B.wrongTeam >
+            0) ||
+        Math.min(r.arms.A.coverage ?? 0, r.arms.B.coverage ?? 0) <
+          requiredCoverage
+      )
+        return finish(
+          "inconclusive",
+          r.decision === "inconclusive"
+            ? r.reason
+            : "At least 80% contact coverage is required in each arm before reusing a winner.",
+          { campaign: t.id },
+        );
+      baseline = r.decision === "B" ? trial.candidate : trial.baseline;
+      s.baseline = compile(baseline).revision;
+      learned.push(lesson(book, t.id, at));
+      if (!t.learned) {
+        t.learned = evidence;
+        if (r.decision !== "inconclusive") t.selected = r.decision;
+        book.note(
+          "mission",
+          r.decision === "inconclusive"
+            ? "control retained"
+            : "baseline selected",
+          {
+            at,
+            campaign: t.id,
+            arm: r.decision,
+            revision: s.baseline,
+            next: "Revalidate on fresh companies before opening another experiment.",
+          },
+        );
+        book.saveStanding(token, s);
+      }
+    }
+
+    if (alias && input.repair && !s.repairs.includes(alias)) {
+      const prior = s.repairFailure;
+      if (
+        prior &&
+        (prior.attempts >= 3 || now.getTime() - Date.parse(prior.at) < hour)
+      )
+        return finish(
+          "repair blocked",
+          "Review the failed adapter check before retrying.",
+          { alias, attempts: prior.attempts },
+        );
+      s.repairFailure = { alias, attempts: (prior?.attempts ?? 0) + 1, at };
+      book.saveStanding(token, s);
+      try {
+        const ticket = await input.repair(alias);
+        s.repairs.push(alias);
+        s.repairFailure = null;
+        book.note("mission", "repair verified", {
+          alias,
+          ...ticket,
+          at,
+          next: "Review the isolated patch before any merge.",
+        });
+        book.saveStanding(token, s);
+      } catch {
+        return finish(
+          "repair blocked",
+          "The isolated regression check failed. Review the source adapter before retrying.",
+          { alias },
+        );
+      }
+    }
+    // A prior assignment is excluded even when the company was never contacted.
+    const prior = book.assigned();
+    const pool: Cohort = {
+      ...cohort,
+      rows: cohort.rows.filter((row) => !prior.has(row.id)),
+    };
+    const snapshot = book.guard(pool);
+    const analysis = assess(baseline, snapshot);
+    const eligible = analysis.decisions.filter((d) => d.status === "review");
+
+    const metrics = {
+      source: c.source.id,
+      asOf: cohort.asOf,
+      alias,
+      droppedDuplicates,
+      skipped: cohort.rows.length - pool.rows.length,
+      ...analysis.summary,
+    };
+    const poolKey = digest(eligible.map((d) => d.id).sort());
+    if (eligible.length < 60 || s.smallPool === poolKey)
+      return finish(
+        "needs companies",
+        "Supply fresh eligible companies. Each arm needs at least 30 assignments.",
+        metrics,
+      );
+    if (s.sessions >= c.maxPlanningSessions)
+      return finish(
+        "budget reached",
+        "The authorized planning session limit has been reached.",
+        metrics,
+      );
+    if (s.failures >= 3)
+      return finish(
+        "planning blocked",
+        "Three planning attempts failed. Inspect the tool log before allowing another attempt.",
+        metrics,
+      );
+    if (
+      s.lastAttempt &&
+      s.failures &&
+      Date.parse(s.lastAttempt) + hour > now.getTime()
+    )
+      return finish(
+        "retry scheduled",
+        "Wait an hour before retrying the failed plan.",
+        metrics,
+      );
+    if (!input.model)
+      return finish(
+        "ready",
+        "A model session needs explicit authorization.",
+        metrics,
+      );
+    if (
+      typeof input.model === "string" &&
+      (input.model !== c.model ||
+        c.model === "workspace/default" ||
+        c.model === "fixture/offline")
+    )
+      return finish(
+        "model blocked",
+        "The authorized provider differs from the mission.",
+        metrics,
+      );
+    if (typeof input.model !== "string" && c.model !== "fixture/offline")
+      throw Error("A scripted drill must use a fixture mission.");
+    s.sessions++;
+    s.failures++;
+    s.lastAttempt = at;
+    s.phase = "planning";
+    s.next = "Recheck assignments and safety conditions before registration.";
+    book.saveStanding(token, s);
+    const previousIds = s.trials.map((t) => [t.id, t.learned]);
+    const commit = (plan: Campaign) => {
+      if (input.stillCurrent && !input.stillCurrent())
+        throw Error("Inputs changed while planning.");
+      if (
+        previousIds.some(
+          ([id, key]) => fingerprint(book.outcome(id!, at)) !== key,
+        )
+      )
+        throw Error("Stale outcome.");
+      if (plan.experiment.companyIds.length !== eligible.length)
+        throw Error("Eligibility changed.");
+      return {
+        ...s,
+        failures: 0,
+        phase: "observing",
+        next: "Inspect assigned drafts.",
+        trials: [...s.trials, { id: plan.id, learned: null }],
+      };
+    };
+    try {
+      const plan = await design(book, c.objective, pool, input.model, c.days, {
+        token,
+        baseline,
+        at,
+        lessons: learned.slice(-12),
+        context: {
+          rules: contextRules,
+          grants: c.tools,
+          baseline: s.baseline,
+          work: workContext(book),
+          source: c.source.id,
+          summary: analysis.summary,
+        },
+        verify(graph, ids) {
+          if (
+            graph.nodes.some(
+              (n) =>
+                n.kind === "agent" &&
+                n.tools.some((tool) => !c.tools.includes(tool)),
+            )
+          )
+            throw Error("Use only the granted tools.");
+          if (retired.has(copy(graph)))
+            throw Error(
+              "Propose a new draft, distinct from earlier revisions.",
+            );
+          if (ids.length !== eligible.length)
+            throw Error("Preserve every eligible company in both arms.");
+        },
+        commit,
+      });
+      const durable = stateSchema.parse(book.standing());
+      Object.assign(s, durable);
+      return finish(
+        "observing",
+        "Inspect assigned templates and record only confirmed outcomes.",
+        {
+          ...metrics,
+          campaign: plan.id,
+          assigned: plan.experiment.companyIds.length,
+        },
+      );
+    } catch (e) {
+      if (e instanceof ThinArm) {
+        s.smallPool = poolKey;
+        s.failures--;
+        return finish(
+          "needs companies",
+          "One assigned group had fewer than 30 companies. Expand the source before trying again.",
+          metrics,
+        );
+      }
+      // Registration and the trial pointer commit atomically. Even a failure writing a
+      // subsequent log must never roll the pointer back to pre-registration state.
+      Object.assign(s, stateSchema.parse(book.standing()));
+      if (s.trials.length > previousIds.length)
+        return finish(
+          "observing",
+          "The registration completed. Inspect the assigned templates.",
+          metrics,
+        );
+      return finish(
+        "planning failed",
+        "Inspect the comparison log. The reserved session was counted.",
+        metrics,
+      );
+    }
+  } finally {
+    book.release(token);
+  }
+}

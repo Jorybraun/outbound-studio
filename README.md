@@ -14,6 +14,12 @@ Use **Test flow** to inspect the exact fields an enabled tool exposes for a fict
 
 **File** downloads a `studio.outbound/v1` workflow. Each chain supports up to ten agents, a fixed eligibility check and a draft for human review. The [contract](app/agents/contract.ts) and [record checks](app/agents/records.ts) are shared with the [Eve operator](integrations/eve/README.md). The operator can also evaluate segment branches, which the linear editor refuses to flatten. Files transfer definitions only. Workflows and layouts stay in this browser, separately from pipeline charts, the local operator database and the original LangGraph app.
 
+## Inspect Eve’s work
+
+In [Work log](http://127.0.0.1:4179/agents.html#work-log), compare two fictional rounds and inspect a rollback after a late opt-out. Open a local activity report to inspect a different snapshot. Contact records, raw prompts and drafts stay out of the report.
+
+The [standing mission instructions](integrations/eve/README.md#run-a-standing-mission) cover local input files, outcome monitoring, planning limits, suppressed drafts, the offline drill and isolated source repairs. The supervisor runs only while explicitly started. Its default mode makes no paid model calls.
+
 ## Try the independent loop preview
 
 This preview uses four fictional openings in the browser. It does not need the Python worker, account exports, a model or a linter. After installing the Node dependencies and building the static UI, run `python3 -B preview_server.py` and open [Loops](http://127.0.0.1:4179/preview.html). The main editor also links to **Loop preview** in this branch.

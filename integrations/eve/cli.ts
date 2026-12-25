@@ -5,9 +5,22 @@ import { Book, workspace } from "./book";
 import { cohortSchema, examples, assess } from "./graph";
 import { design, executeFlow } from "./operator";
 import { demo, demoSpecialist } from "./demo";
+import { configuration, runFiles, supervise } from "./supervise";
+import { pauseMission, status } from "./mission";
+import { report } from "./mission-report";
+import { drill } from "./mission-drill";
 import { start } from "../../app/agents/chain";
 
 const help = `Local Outbound Studio operator
+
+  drill                                Simulate two waves, a win and a late correction
+  cycle <mission.json>                 Inspect a mission and check for work once
+  supervise <mission.json>             Monitor local input changes and hourly checks
+  report                               Export aggregate work log for Studio\n  status | pause | resume              Inspect or control a named workspace
+  assigned <campaign-id> [company-id]  Review a protected mission snapshot
+
+  cycle and supervise default to inspection. --allow-model authorizes the pinned
+  provider. --review-code additionally creates an isolated source repair worktree.
 
   demo                                 Scripted Eve walkthrough on fictional companies
   example                              Print an editable starter workflow
@@ -54,6 +67,7 @@ async function main() {
       cohort: { type: "string" },
       "fixture-dir": { type: "string" },
       workspace: { type: "string" },
+      "review-code": { type: "boolean" },
       "allow-model": { type: "boolean" },
       help: { type: "boolean" },
     },
@@ -61,6 +75,15 @@ async function main() {
   const [op, file, second] = positionals;
   if (!op || values.help) return console.log(help);
   const counts: Record<string, number[]> = {
+    drill: [0],
+    "drill-report": [0],
+    report: [0],
+    cycle: [1],
+    supervise: [1],
+    status: [0],
+    pause: [0],
+    resume: [0],
+    assigned: [1, 2],
     demo: [0],
     example: [0],
     check: [1],
@@ -81,7 +104,47 @@ async function main() {
     !counts[op].includes(positionals.length - 1)
   )
     throw new UsageError(help);
+  const host = ["cycle", "supervise"].includes(op);
+  if (values["review-code"] && !host)
+    throw new UsageError(
+      "Only a mission can request an isolated repair patch.",
+    );
+  if (op === "drill" || op === "drill-report") {
+    if (Object.keys(values).length)
+      throw new UsageError(
+        "Drill uses an isolated fixture workspace. Omit flags.",
+      );
+    const example = await drill();
+    return print(op === "drill" ? example : example.activity);
+  }
+  if (host) {
+    if (values.workspace || values.cohort || values["fixture-dir"])
+      throw new UsageError(
+        "Use only the mission file and explicitly authorized capabilities.",
+      );
+    const config = configuration(file);
+    const model = values["allow-model"] ? live(true) : undefined;
+    if (model && model !== config.model)
+      throw new UsageError("The provider must match the pinned mission model.");
+    const book = new Book(config.workspace);
+    const options = { model, reviewCode: values["review-code"] };
+    try {
+      if (op === "cycle") return print(await runFiles(book, file, options));
+      const controller = new AbortController();
+      for (const event of ["SIGINT", "SIGTERM"] as const)
+        process.once(event, () => controller.abort());
+      await supervise(book, file, options, controller.signal, print);
+    } finally {
+      book.close();
+    }
+    return;
+  }
   const scoped = values.workspace !== undefined;
+  if (
+    ["assigned", "pause", "resume", "status", "report"].includes(op) &&
+    !scoped
+  )
+    throw new UsageError("Supply --workspace for mission commands.");
   if (scoped && values.workspace === "fixtures")
     throw new UsageError("The fixtures workspace is reserved.");
   if (
@@ -161,8 +224,21 @@ async function main() {
         });
       case "candidate":
         return print(book.get(file).candidate);
+      case "report":
+        return print(report(book));
+      case "status":
+        return print(status(book));
+      case "pause":
+      case "resume": {
+        pauseMission(book, op === "pause");
+        return print(status(book));
+      }
+      case "assigned":
       case "review": {
-        const rows = book.inspect(file, cohort());
+        const rows = book.inspect(
+          file,
+          op === "assigned" ? book.snapshot(file) : cohort(),
+        );
         if (!second)
           return print(
             rows
@@ -182,6 +258,10 @@ async function main() {
         });
       }
       case "observe":
+        if (book.managed(file))
+          throw new UsageError(
+            "Use observations.json and a mission cycle to record these outcomes.",
+          );
         return print(book.record(file, JSON.parse(read(second))));
       case "history":
         return print(book.history());

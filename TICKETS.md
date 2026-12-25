@@ -134,3 +134,21 @@ Every change starts with a ticket. A proposal records an idea and its acceptance
 
 - Add, name, connect and reorder agents with a purpose, model, explicit tool permissions and named output. An agent reads selected inputs and the previous result. Explain data sources and show how results reach the next step. Keep the actual review and hold rules protected.
 - Create, copy, switch and export local workflows. Test tool inputs and handoffs on the canvas. Validate imports, preserve existing work on error and show when only a local preview is being used. Verify the editor with fictional records on desktop and mobile. Exercise the real Eve dispatch with a controlled test model, no paid calls or messages.
+
+## OS-017 · Run an ongoing, evidence-driven Eve mission
+
+**Selected.** Owner — Studio operator. Write paths TICKETS.md, docs/operator-goal.md, integrations/eve/{README.md,book.ts,operator.ts,cli.ts,mission*.ts,feed*.ts,factory*.ts,supervise*.ts} and ignored verification artifacts under evidence/. Work only on the isolated Studio branch.
+
+- Let an operator supply a standing brief, a local feed of company signals, explicit permissions and a finite planning allowance. Handle new input and observation files, isolate bad batches, check overdue work, expose daily priorities, issue causes and actions, and survive a process restart. Restrict tests to synthetic data and scripted model responses.
+- Run the embedded Eve author on eligible new cohorts. Learn from mature results, recheck the exact winning baseline, preserve reversible workflow revisions and quarantine contradictory or incomplete evidence. Reconcile outcome corrections, retries and duplicate triggers across workers. Keep all human gates. No spending, collection from external services, transport or production changes during verification.
+- Detect changed source columns, generate a bounded adapter from approved aliases, verify field-level recovery and retain a reviewable software patch with a reproduction. Never infer a hold, permission, identity or evidence value from an unapproved field. Prevent application edits outside the isolated review path. Verify a failed repair and a rollback.
+- For a verified alias repair, the factory may write only TICKETS.md, integrations/eve/adapters/ and a review patch in its own new detached worktree. Test the factory in a temporary local Git repository. Keep production, main and remote repositories unchanged.
+- Demonstrate the whole operation from signal input to reviewed proposals and later outcome-driven redesign with offline Eve. Document the difference between a local drill, an enabled schedule, provider performance and a deployment.
+
+## OS-018 · Read the operator’s work log on the agent canvas
+
+**Selected.** Owner — Studio editor and operator. Write paths TICKETS.md, README.md, app/agents/{page.tsx,activity-view.tsx,activity.css,activity.ts,example-activity.json}, browser/preview.spec.ts, integrations/eve/{cli.ts,book.ts,mission*.ts,supervise.ts,README.md}. Preserve the original app and existing handoff and funnel views.
+
+- Open the work log from the builder. Show the next action, each experiment's counts, the decision and evidence behind the next baseline or rollback. Distinguish the offline drill from any local workspace report.
+- Export a strictly limited report containing counts, hold reasons and revisions. Exclude raw contact and event data, prompts, drafts, secret values and local paths. Use the CLI drill to generate a small, reproducible synthetic example. Read selected reports locally and keep edits intact on a bad import.
+- Test the drill and its public example against the same decisions. Verify report import, errors, theme and phone layout in the existing headless preview tests.

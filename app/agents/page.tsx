@@ -2,6 +2,7 @@
 import { useEffect, useState, useRef, useMemo } from "react";
 import {
   ArrowLeft,
+  History,
   ChevronDown,
   Braces,
   Check,
@@ -27,7 +28,9 @@ import { type Graph as Definition, type Specialist } from "./contract";
 import { AgentForm, FixedStep } from "./inspector";
 import { useSample } from "./sample";
 import { initial, restore, Workflows, type Library } from "./library";
+import { ActivityView } from "./activity-view";
 import "./editor.css";
+import "./activity.css";
 function FlowFile({
   graph,
   close,
@@ -130,6 +133,13 @@ function FlowFile({
   );
 }
 export default function Builder() {
+  const [log, openLog] = useState(false);
+  useEffect(() => {
+    const sync = () => openLog(window.location.hash === "#work-log");
+    sync();
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
   const [library, update] = useState<Library>(initial);
   const [choosing, setChoosing] = useState(false);
   const [dirty, mark] = useState(false);
@@ -261,8 +271,13 @@ export default function Builder() {
         <span className="slash">/</span>
         <span className="crumb">Agent builder</span>
         <div className="push line">
+          <button className="quiet wa-button" onClick={() => openLog(true)}>
+            <History />
+            Work log
+          </button>
           <a
-            className="line"
+            className="line wa-back"
+            aria-label="Preview"
             href={
               process.env.NODE_ENV === "development"
                 ? "/preview"
@@ -476,6 +491,19 @@ export default function Builder() {
           </aside>
         )}
       </div>
+      {log && (
+        <ActivityView
+          close={() => {
+            if (window.location.hash === "#work-log")
+              history.replaceState(
+                null,
+                "",
+                window.location.pathname + window.location.search,
+              );
+            openLog(false);
+          }}
+        />
+      )}
       {choosing && (
         <Workflows
           library={library}

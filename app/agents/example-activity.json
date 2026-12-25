@@ -1,0 +1,134 @@
+{
+  "format": "studio.activity/v1",
+  "mode": "example",
+  "checked": "2026-01-10T01:00:00.000Z",
+  "phase": "lesson revoked",
+  "baseline": "1fcb3fddd3",
+  "sessions": 2,
+  "rounds": [
+    {
+      "started": "2026-01-02T00:00:00.000Z",
+      "closes": "2026-01-09T00:00:00.000Z",
+      "a": "1fcb3fddd3",
+      "b": "6f3b4b30c2",
+      "A": {
+        "assigned": 204,
+        "contacted": 204,
+        "qualified": 5,
+        "optOuts": 0,
+        "wrongTeam": 0,
+        "hardBounces": 0,
+        "contaminated": 0
+      },
+      "B": {
+        "assigned": 195,
+        "contacted": 195,
+        "qualified": 23,
+        "optOuts": 1,
+        "wrongTeam": 0,
+        "hardBounces": 0,
+        "contaminated": 0
+      },
+      "selection": "B",
+      "decision": "inconclusive",
+      "holds": {
+        "hold": 103,
+        "policy": 148,
+        "conflict": 32,
+        "copy": 0
+      },
+      "intake": {
+        "companies": 2400,
+        "held": 283,
+        "research": 1372,
+        "excluded": 346,
+        "review": 399
+      },
+      "available": 0
+    },
+    {
+      "started": "2026-01-10T00:00:00.000Z",
+      "closes": "2026-01-17T00:00:00.000Z",
+      "a": "6f3b4b30c2",
+      "b": "ea1ec3d55c",
+      "A": {
+        "assigned": 193,
+        "contacted": 0,
+        "qualified": 0,
+        "optOuts": 0,
+        "wrongTeam": 0,
+        "hardBounces": 0,
+        "contaminated": 0
+      },
+      "B": {
+        "assigned": 206,
+        "contacted": 0,
+        "qualified": 0,
+        "optOuts": 0,
+        "wrongTeam": 0,
+        "hardBounces": 0,
+        "contaminated": 0
+      },
+      "selection": "none",
+      "decision": "pending",
+      "holds": {
+        "hold": 103,
+        "policy": 148,
+        "conflict": 32,
+        "copy": 0
+      },
+      "intake": {
+        "companies": 2400,
+        "held": 283,
+        "research": 1372,
+        "excluded": 346,
+        "review": 399
+      },
+      "available": 0
+    }
+  ],
+  "work": [
+    {
+      "at": "2026-01-10T01:00:00.000Z",
+      "action": "check",
+      "phase": "lesson revoked"
+    },
+    {
+      "at": "2026-01-10T00:00:00.000Z",
+      "action": "check",
+      "phase": "observing"
+    },
+    {
+      "at": "2026-01-10T00:00:00.000Z",
+      "action": "experiment",
+      "count": 399
+    },
+    {
+      "at": "2026-01-10T00:00:00.000Z",
+      "action": "baseline"
+    },
+    {
+      "at": "2026-01-10T00:00:00.000Z",
+      "action": "day"
+    },
+    {
+      "at": "2026-01-10T00:00:00.000Z",
+      "action": "gap",
+      "count": 191
+    },
+    {
+      "at": "2026-01-02T00:00:00.000Z",
+      "action": "check",
+      "phase": "observing"
+    },
+    {
+      "at": "2026-01-02T00:00:00.000Z",
+      "action": "experiment",
+      "count": 399
+    },
+    {
+      "at": "2026-01-02T00:00:00.000Z",
+      "action": "day"
+    }
+  ]
+}

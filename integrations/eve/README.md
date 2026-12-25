@@ -43,6 +43,62 @@ The default workspace is reserved for fictional fixtures. Use both `--workspace 
 
 The [outcome rules](outcomes.ts) use fixed company assignments, a 14-day default window, at least 30 assigned companies and some recorded contact per arm, non-overlapping 95% Wilson intervals, and explicit harm checks. Missing contact evidence, crossover, uncertainty and empty trials cannot produce a winner. This conservative decision rule cannot establish causality. **Lessons** shows workspace results from completed windows with contact evidence. The next planning session can read those results. No variant is promoted automatically.
 
+## Run a standing mission
+
+The supervisor checks local files for fresh companies and confirmed outcomes. It can plan the next draft experiment without a new request. The operator selects the objective, tool grants, provider and session allowance in advance. Only a human can confirm that a contact occurred or a conversation qualified.
+
+### Try the offline drill
+
+From this directory after installation, use `npm run --silent studio -- drill`. A temporary SQLite database, two fictional feeds and a scripted Eve model exercise the same file reader, planning tools, eligibility checks, assignment logic and experiment history used by the supervisor. The drill supplies fictional outcomes to exercise rollback. The drill cannot establish model quality or campaign effectiveness.
+
+Open [Work log](http://127.0.0.1:4179/agents.html#work-log) in the independent preview. Its example is the aggregate output of `npm run --silent studio -- drill-report`. The regression test checks the entire example against a fresh run. **Open report** reads a selected snapshot in the browser. It neither changes the workflow nor starts a process.
+
+### Inputs and authority
+
+Use a private directory outside the checkout with three ordinary JSON files. The command reads only these named inputs. A valid configuration is required at startup. The first cycle pins its contents to the workspace. Keep stable IDs and use a single workspace for the same pool of companies so suppression history stays together.
+
+1. **mission.json** holds the operating instructions. The example below uses an unconfigured model placeholder. Choose an approved model before creating a workspace intended for paid planning.
+2. **signals.json** holds a `studio.cohort/v1` snapshot in the [record format](../../app/agents/records.ts). Supply the current company, opening, segment, owner when verified and every check with a source, status and UTC observation time. The supervisor does not fetch leads. Replace the file atomically when new companies arrive. Duplicate identical rows collapse to one ID. Conflicting rows or ambiguous columns suspend work. Only the designated opening field can use an approved alias. A blocked hold suppresses the company. Failed checks on previously assigned companies also suspend their drafts.
+3. **observations.json** starts as `[]`. Supply an array of objects with `campaign` set to the experiment ID and `receipts` set to the array described under **Cohorts, results and the work log**. Record only confirmed events. Repeated receipts are idempotent. A conflicting batch is rejected atomically. Other valid batches are still evaluated. Fix a rejected batch and resubmit any holds in it.
+
+```json
+{
+  "format": "studio.mission/v1",
+  "workspace": "research-example",
+  "objective": "Earn qualified conversations with the hiring team, with no increase in opt-outs.",
+  "source": {"id": "hiring-board", "openingAliases": ["job_title"]},
+  "days": 14,
+  "maxAgeHours": 72,
+  "maxPlanningSessions": 2,
+  "model": "provider/model",
+  "tools": ["role_source", "team_owner", "company_profile"]
+}
+```
+
+Use `npm run --silent studio --` before each command below. Without model authorization, the supervisor can ingest, validate and evaluate. It stops at the first step needing model access. Even inspection writes local evidence, so use only an authorized workspace and data.
+
+| Command | Effect |
+| --- | --- |
+| `cycle /path/to/mission.json` | Check once. Reject stale snapshots and stale verified evidence. |
+| `supervise /path/to/mission.json` | While the command is open, check for input changes every 30 seconds and for hourly work. Stop with Ctrl+C. No background service is installed. |
+| `status --workspace research-example` | Read priorities, deadlines, current phase, outcomes and private work history. A missed heartbeat is visible. |
+| `pause --workspace research-example` or `resume --workspace research-example` | Pause new planning or request a fresh check. Valid outcome batches and holds are still recorded while paused. |
+| `assigned <experiment-id> [company-id] --workspace research-example` | Inspect a saved mission snapshot with current local holds applied. Suspended drafts are hidden. |
+| `candidate <experiment-id> --workspace research-example` | Print the exact proposed graph. Review this definition independently before any model-backed execution. |
+| `report --workspace research-example` | Print the limited `studio.activity/v1` work log. Save stdout to a private JSON file to open in the builder. Only summary counts, times, revision prefixes and constrained statuses are included. |
+
+The mission stores its immutable company snapshot, experiment definitions, receipt records and work history in the local operator database. This database contains private data in plaintext. Protect the checkout and do not commit, share or publish the database. Only named workspaces can run missions. Moving to a separate checkout creates a different store.
+
+**Optional paid planning** requires both `--allow-model` and the matching `STUDIO_EVE_MODEL` in the operator environment. Each reserved session counts even if it fails. There is an hour between retries and three consecutive failures stop planning. The session count cannot guarantee a monetary ceiling. The author receives the objective, program, aggregate counts, requirements, filtered action names and prior in-scope results. There is no automatic specialist dispatch, lead purchase, review approval, messaging or sending. The supervisor proposes and compares graph definitions. Separate explicit execution runs specialists.
+
+**Optional repair patches** require `--review-code` in a local Git checkout. For a newly observed, explicitly allowed opening column, the fixed generator writes one adapter, a reproduction and a ticket in a fresh detached worktree. It runs a synthetic check and verifies the patch applies against the base. The private history includes paths. A failed check stops this repair and retries at most three times. Keep the original base to reject a change. No proposed module is loaded into the main app, merged or deployed. The intake reader itself can normalize approved aliases without a patch. General code changes remain outside this mechanism.
+
+### How the next experiment is chosen
+
+The controller reserves a timed lease, verifies the graph and stores its assignment, normalized snapshot and trial pointer in one SQLite transaction. It checks source changes again at registration. Assigned IDs cannot re-enter subsequent mission cohorts. Each arm needs at least 30 companies. A proposed change must preserve the entire eligible population, all required gates, the draft-only review boundary and the configured tool limits.
+
+At the fixed close, an observed winner can become the next control only when both arms have at least 80% recorded contact coverage. The controller keeps the original control after an inconclusive result with adequate coverage and zero recorded harms. It preserves the uncertainty in the next model context. Otherwise it pauses for investigation. It never treats a simulation as an observed sale. A changed prior result revokes the lesson, restores that experiment’s control as the baseline and suspends dependent drafts. Inspect and resolve the evidence before proceeding. The current controller does not automatically resume a revoked sequence.
+
 ## Optional adapter for an existing Eve project
 
 

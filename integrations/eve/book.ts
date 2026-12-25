@@ -35,6 +35,7 @@ const time = () => new Date().toISOString();
 
 // All model-visible tools are scoped to a single work request. Only operator
 // commands can record observations, inspect individual drafts or choose a scope.
+export class ThinArm extends Error {}
 export class Book {
   private db: DatabaseSync;
   readonly workspace: string;
@@ -44,6 +45,8 @@ export class Book {
     this.db = new DatabaseSync(join(directory, "studio-operator.sqlite3"));
     this.db.exec(`
    PRAGMA busy_timeout=5000;
+   CREATE TABLE IF NOT EXISTS standing(workspace TEXT PRIMARY KEY,state TEXT,lease TEXT,expires INTEGER);
+   CREATE TABLE IF NOT EXISTS mission_inputs(workspace TEXT,campaign TEXT,cohort TEXT,PRIMARY KEY(workspace,campaign));
    CREATE TABLE IF NOT EXISTS campaigns(workspace TEXT,id TEXT,plan TEXT,PRIMARY KEY(workspace,id));
    CREATE TABLE IF NOT EXISTS observations(workspace TEXT,campaign TEXT,id TEXT,payload TEXT,PRIMARY KEY(workspace,id));
    CREATE TABLE IF NOT EXISTS blocks(workspace TEXT,company TEXT,reason TEXT,PRIMARY KEY(workspace,company));
@@ -53,6 +56,86 @@ export class Book {
   }
   close() {
     this.db.close();
+  }
+  // One controller per workspace. A crashed controller loses its fencing token
+  // after ten minutes, including any result that arrives after takeover.
+  acquire() {
+    const token = randomUUID(),
+      now = Date.now();
+    const result = this.db
+      .prepare(
+        `INSERT INTO standing VALUES(?,NULL,?,?)
+      ON CONFLICT(workspace) DO UPDATE SET lease=excluded.lease,expires=excluded.expires
+      WHERE standing.expires<=?`,
+      )
+      .run(this.workspace, token, now + 600000, now);
+    return result.changes ? token : null;
+  }
+  release(token: string) {
+    this.db
+      .prepare(
+        "UPDATE standing SET lease=NULL, expires=0 WHERE workspace=? AND lease=?",
+      )
+      .run(this.workspace, token);
+  }
+  standing(): unknown {
+    const row = this.db
+      .prepare("SELECT state FROM standing WHERE workspace=?")
+      .get(this.workspace);
+    return row?.state ? JSON.parse(String(row.state)) : null;
+  }
+  saveStanding(token: string, state: object) {
+    const result = this.db
+      .prepare(
+        "UPDATE standing SET state=? WHERE workspace=? AND lease=? AND expires>?",
+      )
+      .run(JSON.stringify(state), this.workspace, token, Date.now());
+    if (!result.changes) throw Error("Controller lease expired.");
+  }
+  assigned() {
+    const plans = this.db
+      .prepare("SELECT plan FROM campaigns WHERE workspace=?")
+      .all(this.workspace);
+    return new Set<string>(
+      plans.flatMap(
+        (r) => (JSON.parse(String(r.plan)) as Campaign).experiment.companyIds,
+      ),
+    );
+  }
+  honorHolds(cohort: Cohort) {
+    this.transaction(() => {
+      const stop = this.db.prepare(
+        "INSERT OR IGNORE INTO blocks VALUES (?,?,?)",
+      );
+      const enrolled = this.assigned();
+      for (const row of cohort.rows) {
+        if (row.evidence.hold?.status === "blocked")
+          stop.run(this.workspace, row.id, "source hold");
+        else if (
+          enrolled.has(row.id) &&
+          Object.values(row.evidence).some((e) => e.status !== "verified")
+        )
+          stop.run(this.workspace, row.id, "updated evidence requires review");
+      }
+    });
+  }
+  snapshot(id: string): Cohort {
+    const row = this.db
+      .prepare(
+        "SELECT cohort FROM mission_inputs WHERE workspace=? AND campaign=?",
+      )
+      .get(this.workspace, id);
+    if (!row) throw Error("No mission snapshot for this experiment.");
+    const saved = cohortSchema.parse(JSON.parse(String(row.cohort)));
+    if (digest(saved) !== this.get(id).snapshot)
+      throw Error("Mission snapshot has changed.");
+    return saved;
+  }
+  outcome(id: string, at: string) {
+    return evaluateOutcomes(
+      { ...this.get(id).experiment, receipts: this.evidence(id) },
+      at,
+    );
   }
   private transaction<T>(run: () => T) {
     this.db.exec("BEGIN IMMEDIATE");
@@ -85,6 +168,27 @@ export class Book {
         action: String(r.action),
         payload: JSON.parse(String(r.payload)),
       }));
+  }
+  missionLog() {
+    return this.db
+      .prepare(
+        "SELECT at,action,payload FROM log WHERE workspace=? AND (job='mission' OR job LIKE 'day/%' OR (action='experiment registered' AND json_extract(payload,'$.id') IN (SELECT campaign FROM mission_inputs WHERE workspace=?))) ORDER BY seq DESC LIMIT 100",
+      )
+      .all(this.workspace, this.workspace)
+      .map((r) => ({
+        at: String(r.at),
+        action: String(r.action),
+        payload: JSON.parse(String(r.payload)),
+      }));
+  }
+  intake(id: string) {
+    const row = this.db
+      .prepare(
+        "SELECT payload FROM log WHERE workspace=? AND action='experiment registered' AND json_extract(payload,'$.id')=? LIMIT 1",
+      )
+      .get(this.workspace, id);
+    if (!row) throw Error("Missing original counts.");
+    return JSON.parse(String(row.payload)).baseline;
   }
   get(id: string): Campaign {
     const row = this.db
@@ -165,6 +269,7 @@ export class Book {
     candidate: Graph,
     days: number,
     startedAt = time(),
+    mission?: { token: string; commit: (plan: Campaign) => object },
   ) {
     z.iso.datetime().parse(startedAt);
     z.int().min(1).max(365).parse(days);
@@ -191,11 +296,26 @@ export class Book {
         .get(this.workspace, id);
       // Replaying a registration returns the frozen assignment, even if
       // subsequent receipts have made every participant ineligible.
-      if (saved) return this.get(id);
+      if (saved) {
+        if (mission) throw Error("Assignment already exists.");
+        return this.get(id);
+      }
+      if (mission) {
+        const assigned = this.assigned();
+        if (changed.some((id) => assigned.has(id)))
+          throw Error("This cohort already has an experiment.");
+      }
       if (!changed.length)
         throw Error(
           "No eligible company has different copy in both arms. Change the proposal.",
         );
+      if (mission) {
+        const aCount = changed.filter(
+          (company) => assignArm(id, company) === "A",
+        ).length;
+        if (Math.min(aCount, changed.length - aCount) < 30)
+          throw new ThinArm("Each arm requires at least 30 assignments.");
+      }
       const experiment = {
         format: "studio.outcomes/v1" as const,
         experimentId: id,
@@ -218,6 +338,12 @@ export class Book {
       this.db
         .prepare("INSERT INTO campaigns VALUES (?,?,?)")
         .run(this.workspace, id, JSON.stringify(plan));
+      if (mission) {
+        this.db
+          .prepare("INSERT INTO mission_inputs VALUES(?,?,?)")
+          .run(this.workspace, id, JSON.stringify(normalized));
+        this.saveStanding(mission.token, mission.commit(plan));
+      }
       this.note(job, "experiment registered", {
         id,
         startedAt,
@@ -231,10 +357,26 @@ export class Book {
       return plan;
     });
   }
-  record(id: string, input: unknown, asOf = time()) {
+  managed(id: string) {
+    return !!this.db
+      .prepare("SELECT 1 FROM mission_inputs WHERE workspace=? AND campaign=?")
+      .get(this.workspace, id);
+  }
+  record(id: string, input: unknown, asOf = time(), token?: string) {
     const fresh = z.array(receiptSchema).max(50000).parse(input);
     return this.transaction(() => {
       const plan = this.get(id);
+      if (
+        fresh.length &&
+        this.managed(id) &&
+        (!token ||
+          !this.db
+            .prepare(
+              "SELECT 1 FROM standing WHERE workspace=? AND lease=? AND expires>?",
+            )
+            .get(this.workspace, token, Date.now()))
+      )
+        throw Error("Mission outcomes require the active controller.");
       const observed = this.evidence(id);
       const result = evaluateOutcomes(
         { ...plan.experiment, receipts: [...observed, ...fresh] },
@@ -396,19 +538,29 @@ export class Book {
         .filter((r) => r.kind === "contacted")
         .map((r) => r.companyId),
     );
+    const current = this.standing() as {
+      phase: string;
+      trials: { id: string }[];
+    } | null;
+    const paused =
+      current?.trials.some((t) => t.id === id) &&
+      (current.phase !== "observing" || current.trials.at(-1)?.id !== id);
     const safe = this.applyHolds(normalized, contacted);
     const a = assess(plan.baseline, safe),
       b = assess(plan.candidate, safe);
     return safe.rows.map((row, i) => {
       const arm = assigned.has(row.id) ? assignArm(id, row.id) : null;
       const d: Decision = arm === "A" ? a.decisions[i] : b.decisions[i];
-      const visible = d.status === "review" && arm && !contacted.has(row.id);
+      const visible =
+        d.status === "review" && arm && !contacted.has(row.id) && !paused;
       const status =
         contacted.has(row.id) && d.status === "review"
           ? "contacted"
-          : !arm && d.status === "review"
-            ? "outside experiment"
-            : d.status;
+          : paused && arm && d.status === "review"
+            ? "suspended"
+            : !arm && d.status === "review"
+              ? "outside experiment"
+              : d.status;
       return {
         companyId: row.id,
         company: row.company,
@@ -419,15 +571,19 @@ export class Book {
         reason:
           status === "contacted"
             ? "prior contact"
-            : status === "outside experiment"
-              ? "not assigned"
-              : d.reason,
+            : status === "suspended"
+              ? "mission suspended"
+              : status === "outside experiment"
+                ? "not assigned"
+                : d.reason,
         next:
           status === "contacted"
             ? "Wait for a recorded outcome."
-            : status === "outside experiment"
-              ? "No action in this experiment."
-              : d.next,
+            : status === "suspended"
+              ? "Inspect the latest mission check before review."
+              : status === "outside experiment"
+                ? "No action in this experiment."
+                : d.next,
         path: d.path,
         evidence: row.evidence,
         ...(visible ? { draft: d.draft } : {}),
