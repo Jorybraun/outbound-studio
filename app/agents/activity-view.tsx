@@ -35,6 +35,24 @@ function message(event: Activity["work"][number], sample: boolean) {
         : num(event.count ?? 0) + " hourly checks missed";
     case "day":
       return "Planned the day’s checks";
+    case "research completed":
+      return (
+        "Completed research for " +
+        num(event.count ?? 0) +
+        (event.count === 1 ? " company" : " companies")
+      );
+    case "research failed":
+      return (
+        "Research failed for " +
+        num(event.count ?? 0) +
+        (event.count === 1 ? " company" : " companies")
+      );
+    case "research interrupted":
+      return (
+        "Research interrupted for " +
+        num(event.count ?? 0) +
+        (event.count === 1 ? " company" : " companies")
+      );
     case "controller":
       return "Controller needs attention";
     case "suspend":
@@ -196,7 +214,7 @@ function Experiment({
         )}
       </div>
       <div className="wa-counts">
-        {["Eligible", "Research", "Excluded", "Held"].map((label, i) => (
+        {["Eligible", "Needs research", "Excluded", "Held"].map((label, i) => (
           <span key={label}>
             <i />
             {label}{" "}
@@ -420,7 +438,8 @@ export function ActivityView({ close }: { close: () => void }) {
           )}
           <small className="push">
             {sample ? "Fictional outcomes · " : ""}
-            {report.sessions} planning sessions
+            {report.sessions} planning{" "}
+            {report.sessions === 1 ? "session" : "sessions"}
           </small>
         </div>
         {error && <p role="alert">{error}</p>}

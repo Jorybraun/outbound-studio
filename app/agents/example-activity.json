@@ -119,6 +119,11 @@
     },
     {
       "at": "2026-01-10T00:00:00.000Z",
+      "action": "research completed",
+      "count": 1
+    },
+    {
+      "at": "2026-01-10T00:00:00.000Z",
       "action": "check",
       "phase": "observing"
     },
@@ -139,6 +144,11 @@
       "at": "2026-01-10T00:00:00.000Z",
       "action": "gap",
       "count": 191
+    },
+    {
+      "at": "2026-01-02T00:00:00.000Z",
+      "action": "research completed",
+      "count": 1
     },
     {
       "at": "2026-01-02T00:00:00.000Z",

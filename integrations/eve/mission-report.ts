@@ -33,6 +33,7 @@ function snapshot(book: Book, mode: Activity["mode"]) {
     throw Error("Run the mission before exporting a report.");
   const state = status(book, new Date(saved.lastCheck))!;
   const work: Activity["work"] = [];
+  const checks = new Set<string>();
   for (const { at: logged, action, payload } of book.missionLog()) {
     const at = payload.at ?? payload.startedAt ?? logged;
     switch (action) {
@@ -63,9 +64,22 @@ function snapshot(book: Book, mode: Activity["mode"]) {
       case "controller error":
         work.push({ at, action: "controller" });
         break;
-      case "mission check":
+      case "research completed":
+      case "research failed":
+      case "research interrupted":
+        work.push({ at, action, count: payload.count });
+        break;
+      case "mission check": {
+        const key = JSON.stringify([
+          at.slice(0, 10),
+          payload.phase,
+          payload.campaign,
+        ]);
+        if (checks.has(key)) break;
+        checks.add(key);
         work.push({ at, action: "check", phase: payload.phase });
         break;
+      }
     }
     if (work.length >= 50) break;
   }

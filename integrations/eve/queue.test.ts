@@ -93,6 +93,13 @@ test("the supervisor drains unchanged input across restarts with daily and lifet
     );
     assert.deepEqual(results, ["completed", "completed", "daily limit"]);
     const log = report(book);
+    assert.deepEqual(
+      log.work
+        .filter((e) => e.action === "research completed")
+        .map((e) => e.count),
+      [2],
+    );
+    assert.equal(log.work.filter((e) => e.action === "check").length, 1);
     assert.deepEqual(log.allowance, {
       daily: 6,
       total: 9,

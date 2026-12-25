@@ -186,9 +186,20 @@ export class Book {
   missionLog() {
     return this.db
       .prepare(
-        "SELECT at,action,payload FROM log WHERE workspace=? AND (job='mission' OR job LIKE 'day/%' OR (action='experiment registered' AND json_extract(payload,'$.id') IN (SELECT campaign FROM mission_inputs WHERE workspace=?))) ORDER BY seq DESC LIMIT 100",
+        `SELECT seq, at, action, payload FROM log
+          WHERE workspace=? AND (job='mission' OR job LIKE 'day/%'
+            OR (action='experiment registered' AND json_extract(payload,'$.id')
+              IN (SELECT campaign FROM mission_inputs WHERE workspace=?)))
+          UNION ALL
+          SELECT max(seq), max(at), action, json_object(
+            'count',count(*),'at',max(coalesce(json_extract(payload,'$.at'),at)))
+          FROM log WHERE workspace=? AND action IN
+            ('research completed','research interrupted','research failed')
+          GROUP BY action, json_extract(payload,'$.campaign'),
+            substr(coalesce(json_extract(payload,'$.at'),at),1,10)
+          ORDER BY seq DESC LIMIT 100`,
       )
-      .all(this.workspace, this.workspace)
+      .all(this.workspace, this.workspace, this.workspace)
       .map((r) => ({
         at: String(r.at),
         action: String(r.action),

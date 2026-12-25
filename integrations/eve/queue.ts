@@ -280,6 +280,7 @@ export async function dispatchOne(
     }
     const outcome = book.research.settle(claim, result, valid);
     book.note(job, "research " + outcome, {
+      at: context.clock().toISOString(),
       campaign: work.campaign,
       revision: work.revision,
       next:
