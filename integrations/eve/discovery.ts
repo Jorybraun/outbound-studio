@@ -1,3 +1,4 @@
+import { titleKey } from "./factory-policy";
 import { z } from "zod";
 import { start } from "../../app/agents/chain";
 import { assess, digest, evidenceKeys, type Cohort } from "./graph";
@@ -161,8 +162,7 @@ const normalize = (t: string) =>
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
-const contains = (title: string, term: string) =>
-  (" " + normalize(title) + " ").includes(" " + normalize(term) + " ");
+
 export function identity(company: string, board: Board, job: Posting) {
   return digest([
     company,
@@ -176,8 +176,31 @@ export function identity(company: string, board: Board, job: Posting) {
   ]);
 }
 const compact = (s: string) => s.trim().replace(/\s+/gu, " ");
+// A label used for evidence (team) is deliberately independent of job search.
+// Compare the policy with a separate token check. Disagreements never qualify
+// a posting, including when a later search term would mask a false match.
+const tokens = (value: string) =>
+  (
+    value
+      .normalize("NFKC")
+      .toLowerCase()
+      .match(/[\p{L}\p{N}+#]+/gu) ?? []
+  ).join(" ");
+const has = (title: string, term: string) =>
+  !!term && (" " + title + " ").includes(" " + term + " ");
+export function matchTitle(terms: string[], title: string) {
+  const key = titleKey(title),
+    reference = tokens(title);
+  for (const [index, term] of terms.entries()) {
+    const candidate = has(key, titleKey(term));
+    const expected = has(reference, tokens(term));
+    if (candidate !== expected) return { index: -1, conflict: true };
+    if (candidate) return { index, conflict: false };
+  }
+  return { index: -1, conflict: false };
+}
 export function titleIndex(terms: string[], title: string) {
-  return terms.findIndex((term) => contains(title, term));
+  return matchTitle(terms, title).index;
 }
 export type Match = {
   board: Board;
@@ -378,7 +401,12 @@ export function discover(input: {
       summary.ignored += ignored;
       total += listed;
       for (const job of jobs) {
-        const priority = titleIndex(config.titles, job.title);
+        const { index: priority, conflict } = matchTitle(
+          config.titles,
+          job.title,
+        );
+        if (conflict)
+          summary.titleConflicts = (summary.titleConflicts ?? 0) + 1;
         if (priority < 0) continue;
         summary.matching++;
         matches.push({

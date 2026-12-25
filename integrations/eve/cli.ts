@@ -7,6 +7,8 @@ import { design, executeFlow } from "./operator";
 import { demo, demoSpecialist } from "./demo";
 import { permission } from "./queue";
 import { registry } from "./discovery-host";
+import { runFactoryDrill } from "./factory-drill";
+import { inspectReview, projectRoot } from "./factory-git";
 import { inspectEdit } from "./rewrite-probe";
 import { rewriteDrill, exampleInspection } from "./rewrite-drill";
 import { recoveryDrill } from "./recovery-drill";
@@ -26,6 +28,10 @@ import { start } from "../../app/agents/chain";
 
 const help = `Local Outbound Studio operator
 
+  factory-report                       Reproduce and repair a title bug offline
+  inspect-patch <case-id> --workspace ID  Verify and locate a private patch
+  stop-patch <case-id> --workspace ID  Retire a title repair case
+  --allow-factory                      Grant bounded source tests with --allow-model and --review-code
   rewrite-example                      Inspect the fictional before and after graphs
   rewrite-report                       Rehearse an evidence-backed step revision offline
   inspect-edit <case-id> --workspace ID Print revised instructions, graph and status privately
@@ -97,6 +103,7 @@ async function main() {
       "allow-rewrite": { type: "boolean" },
       "allow-boards": { type: "string" },
       "allow-specialists": { type: "string" },
+      "allow-factory": { type: "boolean" },
       help: { type: "boolean" },
     },
   });
@@ -109,6 +116,9 @@ async function main() {
     "try-mission": [1],
     "recovery-report": [0],
     "rewrite-report": [0],
+    "factory-report": [0],
+    "inspect-patch": [1],
+    "stop-patch": [1],
     "rewrite-example": [0],
     "inspect-edit": [1],
     "stop-repair": [1],
@@ -156,7 +166,23 @@ async function main() {
     throw new UsageError(
       "Step edits require --allow-repair and --allow-rewrite.",
     );
-  if (op === "stop-repair" || op === "inspect-edit") {
+  if (
+    values["allow-factory"] &&
+    (!host ||
+      !values["allow-model"] ||
+      !values["review-code"] ||
+      (values["allow-specialists"] &&
+        values["allow-specialists"] !== "mission"))
+  )
+    throw new UsageError(
+      "Software repair requires cycle or supervise, --review-code, --allow-model and a mission-wide grant.",
+    );
+  if (
+    op === "stop-repair" ||
+    op === "inspect-edit" ||
+    op === "inspect-patch" ||
+    op === "stop-patch"
+  ) {
     if (
       Object.keys(values).length !== 1 ||
       !values.workspace ||
@@ -166,6 +192,10 @@ async function main() {
       throw new UsageError("Supply a recovery case ID and --workspace.");
     const book = new Book(workspace.parse(values.workspace));
     try {
+      if (op === "stop-patch")
+        return print(book.factory.stop(file, new Date().toISOString()));
+      if (op === "inspect-patch")
+        return print(inspectReview(projectRoot, book.factory.artifact(file)));
       if (op === "inspect-edit") return print(inspectEdit(book, file));
       return print(book.recovery.stop(file, new Date().toISOString()));
     } finally {
@@ -241,12 +271,15 @@ async function main() {
     op === "discovery-report" ||
     op === "recovery-report" ||
     op === "rewrite-report" ||
+    op === "factory-report" ||
     op === "rewrite-example"
   ) {
     if (Object.keys(values).length)
       throw new UsageError(
         "Drill uses an isolated fixture workspace. Omit flags.",
       );
+    if (op === "factory-report")
+      return print((await runFactoryDrill()).activity);
     if (op === "rewrite-example") return print(await exampleInspection());
     if (op === "rewrite-report") return print(await rewriteDrill());
     if (op === "recovery-report") return print(await recoveryDrill());
@@ -268,6 +301,10 @@ async function main() {
       throw new UsageError(
         "External reads require the matching public board registry fingerprint.",
       );
+    if (values["allow-factory"] && !config.factorySessions)
+      throw new UsageError(
+        "Set factorySessions in the mission before authorizing maintenance.",
+      );
     if (values["allow-rewrite"] && !config.rewriteSessions)
       throw new UsageError(
         "Set a rewrite allowance before authorizing step edits.",
@@ -287,6 +324,7 @@ async function main() {
     const options = {
       model: scope && scope !== "mission" ? undefined : model,
       reviewCode: values["review-code"],
+      factory: values["allow-factory"] && model ? { model } : undefined,
       boards: readApproval ? { fingerprint: readApproval } : undefined,
       specialists:
         model && scope

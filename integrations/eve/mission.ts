@@ -3,6 +3,7 @@ import { discoverySummary } from "../../app/agents/activity";
 import { discoverySchema, rowKey, evidenceSchema } from "./discovery";
 import { compileSource } from "./discovery-host";
 import { requirements } from "./recovery-store";
+import { requirements as codeRequirements } from "./factory-compiler";
 import { editContract } from "./rewrite-program";
 import { limits } from "./queue-store";
 import { chain, start } from "../../app/agents/chain";
@@ -22,6 +23,7 @@ export const missionSchema = z
     workflow: graphSchema.optional(),
     objective: z.string().trim().min(5).max(2400),
     days: z.int().min(1).max(365),
+    factorySessions: limits.optional(),
     rewriteSessions: limits.optional(),
     repairSessions: limits.optional(),
     specialistSessions: limits.optional(),
@@ -34,6 +36,12 @@ export const missionSchema = z
       .max(100),
   })
   .superRefine((c, ctx) => {
+    if (c.factorySessions && !c.discovery)
+      ctx.addIssue({
+        code: "custom",
+        path: ["factorySessions"],
+        message: "Software maintenance requires a registered discovery source.",
+      });
     if (
       c.rewriteSessions &&
       (!c.repairSessions || c.rewriteSessions.daily < 5)
@@ -90,6 +98,7 @@ const trial = z.strictObject({
   selected: z.enum(["A", "B"]).optional(),
 });
 export const stateSchema = z.strictObject({
+  factorySessions: limits.optional(),
   rewriteSessions: limits.optional(),
   repairSessions: limits.optional(),
   discovery: discoverySummary.optional(),
@@ -152,6 +161,7 @@ function initial(c: Mission): State {
   return {
     config: digest(c),
     specialistSessions: c.specialistSessions,
+    factorySessions: c.factorySessions,
     rewriteSessions: c.rewriteSessions,
     repairSessions: c.repairSessions,
     version: 1,
@@ -242,13 +252,31 @@ export function status(book: Book, now = new Date()) {
         (Math.floor(Date.parse(s.lastCheck) / hour) + 1) * hour,
       ).toISOString()
     : null;
+  const observed =
+    s.factorySessions && s.discovery?.healthy
+      ? book.factory.summary(at)
+      : undefined;
+  const factory =
+    observed &&
+    (observed.affected === (s.discovery?.titleConflicts ?? 0) ||
+      observed.state === "stopped")
+      ? observed
+      : undefined;
   const recovery = s.repairSessions
     ? book.recovery.summary(s.repairSessions, at, s.rewriteSessions)
     : undefined;
   return {
+    ...(factory ? { factory, codeRequirements } : {}),
     ...(recovery ? { recovery, requirements } : {}),
     ...(s.rewriteSessions ? { editContract } : {}),
     priorities: [
+      ...(factory?.state === "review"
+        ? ["Review the verified title patch before merging."]
+        : factory?.affected
+          ? [
+              "Check quarantined job titles and the latest software test results.",
+            ]
+          : []),
       ...(recovery?.cases.some(
         (c) =>
           ["isolated", "blocked", "rolled back", "stopped"].includes(c.state) &&
@@ -445,6 +473,19 @@ export async function cycleMission(
             "Restore a current board snapshot. No roles have been confirmed closed.",
             { source: c.source.id },
           );
+        if (c.factorySessions && !s.paused) {
+          try {
+            book.factory.observe(
+              s.config,
+              material.summary.titleConflicts ?? 0,
+              c.factorySessions,
+              at,
+            );
+          } catch {
+            // A policy file outside the grammar disables repair, not holds or intake.
+            book.note("mission", "software unavailable", { at });
+          }
+        }
         parsed = readFeed(material.cohort, c.source);
       } else parsed = readFeed(input.feed, c.source);
     } catch (e) {
@@ -716,6 +757,9 @@ export async function cycleMission(
                   .summary(c.repairSessions, at, c.rewriteSessions)
                   .rewrites?.cases.slice(0, 10),
               }
+            : {}),
+          ...(c.factorySessions
+            ? { codeRequirements, software: book.factory.summary(at) }
             : {}),
           grants: c.tools,
           specialistSessions: c.specialistSessions,

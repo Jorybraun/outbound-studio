@@ -20,6 +20,8 @@ Use **Test flow** to inspect the exact fields an enabled tool exposes for a fict
 
 [Source example](http://127.0.0.1:4179/agents.html#sources) shows how 2,175 fictional postings become 975 matched companies and 225 eligible for review. See which boards failed, which employers need evidence and what the agents completed. The [operator guide](integrations/eve/README.md#discover-hiring-signals) explains the private company sheet, local snapshots and separately authorized reads of registered Greenhouse and Ashby boards.
 
+Open [Software repair](http://127.0.0.1:4179/agents.html#factory) to trace a search for C++ engineers that also picked up C# roles. Inspect the two attempted fixes and the review decision. The [offline walkthrough](integrations/eve/README.md#review-a-software-repair) uses scripted Eve responses and an isolated Git worktree. No patch is merged.
+
 In [Work log](http://127.0.0.1:4179/agents.html#work-log), compare two fictional rounds and inspect a rollback after a late opt-out. Open a local activity report to inspect a different snapshot. Contact records, raw prompts and drafts stay out of the report.
 
 Open the [recovery example](http://127.0.0.1:4179/agents.html#recovery) to see why 156 fictional companies are waiting on one step. Follow Eve’s two tests, the first corrected packets and their withdrawal when the fault returned. The [recovery guide](integrations/eve/README.md#automatic-specialist-recovery) explains the separate permission, limits and stop control.

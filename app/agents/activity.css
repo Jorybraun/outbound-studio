@@ -708,3 +708,81 @@
   border-left: 2px solid var(--muted);
   padding: 8px 10px;
 }
+
+.wa-repair-link {
+  margin-top: 12px;
+  font-size: 12px;
+  height: 30px;
+}
+.wa-factory {
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.wa-factory b {
+  color: var(--ink);
+  font-weight: 550;
+}
+.wa-factory time {
+  white-space: nowrap;
+}
+.wa-title-tests {
+  margin: 16px 0 12px;
+}
+.wa-title-tests code {
+  display: block;
+  padding: 9px 11px;
+  margin: 6px 0;
+  font: 11.5px/1.55 var(--mono);
+  background: var(--faint);
+  border-radius: 7px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.wa-title-tests mark {
+  color: var(--card);
+  background: var(--ink);
+  font-weight: 550;
+  border-radius: 3px;
+  padding: 1px 2px;
+}
+.wa-title-tests details {
+  border-bottom: 1px solid var(--line);
+}
+.wa-title-tests summary {
+  min-height: 34px;
+  height: auto;
+  gap: 7px;
+}
+.wa-title-tests span {
+  color: var(--muted);
+  font-weight: 400;
+}
+.wa-title-tests details small {
+  display: block;
+  margin-bottom: 8px;
+}
+.wa-selected-code {
+  margin-block: 10px;
+}
+.wa-code-decision {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px 12px;
+  line-height: 1.5;
+}
+.wa-code-decision p {
+  margin: 3px 0 6px;
+}
+@media (max-width: 480px) {
+  .wa-factory > p {
+    font-size: 11px;
+  }
+  .wa-factory .wa-source-totals {
+    gap: 10px;
+  }
+  .wa-title-tests {
+    margin-top: 12px;
+  }
+}

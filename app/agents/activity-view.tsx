@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { History, X, Upload, RotateCcw, ChevronDown } from "lucide-react";
+import {
+  ArrowRight,
+  History,
+  X,
+  Upload,
+  RotateCcw,
+  ChevronDown,
+} from "lucide-react";
 import {
   activitySchema,
   actions,
@@ -9,6 +16,8 @@ import {
 import { hiring } from "../preview/pipeline/sources";
 import example from "./example-activity.json";
 import { Rehearsal } from "./rehearsal";
+import { FactoryView, repairHeading } from "./factory-view";
+import factoryExample from "./example-factory.json";
 import { RecoveryView } from "./recovery-view";
 import recoveryExample from "./example-recovery.json";
 import rewriteExample from "./example-rewrite.json";
@@ -16,6 +25,7 @@ import { ResearchQueue } from "./rewrite-view";
 import type { Graph } from "./contract";
 import boardExample from "./example-boards.json";
 const boardDemo = activitySchema.parse(boardExample);
+const factoryDemo = activitySchema.parse(factoryExample);
 
 const demo = activitySchema.parse(example);
 const recoveryDemo = activitySchema.parse(recoveryExample);
@@ -37,6 +47,22 @@ const date = (iso: string | number) =>
 const num = (n: number) => n.toLocaleString("en-US");
 function message(event: Activity["work"][number], sample: boolean) {
   switch (event.action) {
+    case "software watching":
+      return "Held disputed job titles";
+    case "software isolated":
+      return "Confirmed the same title conflict again";
+    case "software testing":
+      return "Started testing a title fix";
+    case "software review":
+      return "Verified a reversible patch for review";
+    case "software blocked":
+      return "Kept the current code after a blocked repair";
+    case "software stopped":
+      return "Stopped work on the title fix";
+    case "software resolved":
+      return "Cleared the title conflict";
+    case "software unavailable":
+      return "Could not inspect the title policy";
     case "check":
       return event.phase === "lesson revoked"
         ? "Reverted to the previous baseline"
@@ -144,6 +170,9 @@ function Discovery({
       <div className="wa-source-health">
         {num(data.failed)} failed · {num(data.stale)} stale ·{" "}
         {num(data.missing)} missing
+        {!!data.titleConflicts && (
+          <> · {num(data.titleConflicts)} title conflicts quarantined</>
+        )}
       </div>
       <dl className="wa-source-totals">
         {(
@@ -281,18 +310,20 @@ function Priorities({ report }: { report: Activity }) {
   const priority =
     report.mode === "rehearsal"
       ? "Check the steps and tool access in Test flow before you use this workflow. This rehearsal did not measure buyer responses."
-      : report.recovery?.rewrites?.cases.length && ready
-        ? "Review the available research against the exact draft. Keep earlier withdrawals in place and never retry a failed company."
-        : report.recovery?.cases.length
-          ? "Review the affected steps. Never retry a failed or interrupted company. Keep any withdrawn packets out of review."
-          : report.phase === "lesson revoked"
-            ? "Review the corrected outcome before using the previous winner. Keep dependent drafts on hold."
-            : ready
-              ? "Review " +
-                num(ready) +
-                (ready === 1 ? " research packet." : " research packets.") +
-                " Check the evidence against the exact draft."
-              : "Recheck permissions, evidence dates and holds. Verify contact coverage and outcome attribution.";
+      : report.factory?.state === "review"
+        ? "Confirm that the change preserves the # and + in job titles and still matches whole words. Check the original failures before approving any change."
+        : report.recovery?.rewrites?.cases.length && ready
+          ? "Review the available research against the exact draft. Keep earlier withdrawals in place and never retry a failed company."
+          : report.recovery?.cases.length
+            ? "Review the affected steps. Never retry a failed or interrupted company. Keep any withdrawn packets out of review."
+            : report.phase === "lesson revoked"
+              ? "Review the corrected outcome before using the previous winner. Keep dependent drafts on hold."
+              : ready
+                ? "Review " +
+                  num(ready) +
+                  (ready === 1 ? " research packet." : " research packets.") +
+                  " Check the evidence against the exact draft."
+                : "Recheck permissions, evidence dates and holds. Verify contact coverage and outcome attribution.";
   const investigate = report.rounds.reduce(
     (sum, round) =>
       sum + (round.research?.failed ?? 0) + (round.research?.interrupted ?? 0),
@@ -479,10 +510,12 @@ export function ActivityView({
 }: {
   graph: Graph;
   close: () => void;
-  initial: keyof typeof examples;
+  initial: keyof typeof examples | "factory";
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [report, set] = useState(examples[initial].report),
+  const [report, set] = useState(
+      initial === "factory" ? factoryDemo : examples[initial].report,
+    ),
     [selected, pick] = useState(0),
     [error, warn] = useState("");
   useEffect(() => {
@@ -518,6 +551,10 @@ export function ActivityView({
     );
     pick(changed >= 0 ? changed : Math.max(0, next.rounds.length - 1));
     warn("");
+  }
+  function showExample(hash: string, next: Activity) {
+    history.replaceState(null, "", "#" + hash);
+    replace(next);
   }
   async function read(file?: File) {
     if (!file) return;
@@ -558,60 +595,83 @@ export function ActivityView({
         <article>
           <div className="wa-checks">
             <small>Last check · {date(report.checked)} UTC</small>
-            {rehearsal || (report.mode === "example" && report.recovery) ? (
+            {rehearsal ||
+            (report.mode === "example" &&
+              (report.recovery || report.factory)) ? (
               <small>Finished · No follow-up scheduled</small>
             ) : (
               <small>Next check if running · {date(nextCheck)} UTC</small>
             )}
           </div>
           <h2>
-            {rehearsal
-              ? "Your workflow reached manual review"
-              : resumed
-                ? "Eve revised step " + resumed.step + " and resumed research"
-                : rolledBack
-                  ? "Eve rolled back a change to step " + rolledBack.step
-                  : sample && revoked
-                    ? "A late opt-out put the next round on hold"
-                    : sample && report.discovery
-                      ? num(report.discovery.eligible) +
-                        " companies qualify for review"
-                      : revoked
-                        ? "An earlier result changed"
-                        : report.phase}
+            {report.factory
+              ? repairHeading[report.factory.state]
+              : rehearsal
+                ? "Your workflow reached manual review"
+                : resumed
+                  ? "Eve revised step " + resumed.step + " and resumed research"
+                  : rolledBack
+                    ? "Eve rolled back a change to step " + rolledBack.step
+                    : sample && revoked
+                      ? "A late opt-out put the next round on hold"
+                      : sample && report.discovery
+                        ? num(report.discovery.eligible) +
+                          " companies qualify for review"
+                        : revoked
+                          ? "An earlier result changed"
+                          : report.phase}
           </h2>
           <p>
-            {rehearsal
-              ? num(trial.research!.sessions) +
-                (trial.research!.sessions === 1
-                  ? " agent ran"
-                  : " agents ran") +
-                " on one fictional company using scripted responses. The two draft versions were compared on " +
-                num(trial.intake.review) +
-                " eligible companies. Nothing was sent."
-              : resumed
-                ? report.mode === "example"
-                  ? "Eve used fictional companies and scripted replies to test one change. Nothing was sent."
-                  : "Eve changed one step after a response rule failed. Earlier withdrawals remain in force. New packets require human review."
-                : rolledBack
-                  ? "This fictional run shows how Eve tested a change and withdrew it. No paid calls or messages were made."
-                  : sample && revoked
-                    ? "B produced more qualified replies. A later opt-out raised its opt-out rate above A’s, so Eve restored the original baseline and withheld the " +
-                      num(report.rounds[1].intake.review) +
-                      " drafts in round 2."
-                    : sample && report.discovery
-                      ? "From " +
-                        num(report.discovery.postings) +
-                        " fictional job postings, " +
-                        num(report.discovery.matched) +
-                        " companies matched the role criteria. One eligible company went through all three agents. Nothing was sent."
-                      : report.mode === "example"
-                        ? "This imported example uses fictional companies and outcomes. No live follow-up is scheduled."
-                        : actions[report.phase]}
+            {report.factory
+              ? report.mode === "example"
+                ? "In this fictional run, a search for C++ Engineer also matched C# Engineer. Studio held the disputed postings and kept companies with other verified roles in the experiment."
+                : "Removing # and + can make C# Engineer and C++ Engineer look identical. Only disputed postings are kept out of research by this check."
+              : rehearsal
+                ? num(trial.research!.sessions) +
+                  (trial.research!.sessions === 1
+                    ? " agent ran"
+                    : " agents ran") +
+                  " on one fictional company using scripted responses. The two draft versions were compared on " +
+                  num(trial.intake.review) +
+                  " eligible companies. Nothing was sent."
+                : resumed
+                  ? report.mode === "example"
+                    ? "Eve used fictional companies and scripted replies to test one change. Nothing was sent."
+                    : "Eve changed one step after a response rule failed. Earlier withdrawals remain in force. New packets require human review."
+                  : rolledBack
+                    ? "This fictional run shows how Eve tested a change and withdrew it. No paid calls or messages were made."
+                    : sample && revoked
+                      ? "B produced more qualified replies. A later opt-out raised its opt-out rate above A’s, so Eve restored the original baseline and withheld the " +
+                        num(report.rounds[1].intake.review) +
+                        " drafts in round 2."
+                      : sample && report.discovery
+                        ? "From " +
+                          num(report.discovery.postings) +
+                          " fictional job postings, " +
+                          num(report.discovery.matched) +
+                          " companies matched the role criteria. One eligible company went through all three agents. Nothing was sent."
+                        : report.mode === "example"
+                          ? "This imported example uses fictional companies and outcomes. No live follow-up is scheduled."
+                          : actions[report.phase]}
           </p>
+          {report === boardDemo && (
+            <button
+              className="wa-repair-link"
+              onClick={() => showExample("factory", factoryDemo)}
+            >
+              See software repair <ArrowRight />
+            </button>
+          )}
         </article>
         <div className="wa-columns">
           <section>
+            {report.factory && (
+              <FactoryView
+                key={"factory-" + generation}
+                data={report.factory}
+                date={date}
+              />
+            )}
             {!!edits?.length && latest && (
               <ResearchQueue
                 round={latest}
@@ -629,7 +689,10 @@ export function ActivityView({
               />
             )}
             {report.discovery && (
-              <Discovery data={report.discovery} expanded={sample || !trial} />
+              <Discovery
+                data={report.discovery}
+                expanded={!report.factory && (sample || !trial)}
+              />
             )}
             {trial && !rehearsal && (
               <div className="wa-picks line">
@@ -699,7 +762,14 @@ export function ActivityView({
               }}
             />
           </label>
-          {builtIn ? (
+          {report === factoryDemo ? (
+            <button
+              className="quiet"
+              onClick={() => showExample("sources", boardDemo)}
+            >
+              Back to source example
+            </button>
+          ) : builtIn ? (
             Object.entries(examples).map(
               ([hash, { title, report: next }]) =>
                 next !== report && (
@@ -707,10 +777,7 @@ export function ActivityView({
                     key={hash}
                     className="quiet wa-example"
                     aria-label={title + " example"}
-                    onClick={() => {
-                      history.replaceState(null, "", "#" + hash);
-                      replace(next);
-                    }}
+                    onClick={() => showExample(hash, next)}
                   >
                     <span>
                       {title}

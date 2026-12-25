@@ -1,7 +1,7 @@
 import { fetchBoard } from "./board";
 import {
   boardKey,
-  titleIndex,
+  matchTitle,
   parseSnapshots,
   discoverySchema,
   discover,
@@ -106,7 +106,10 @@ export async function collect(
         throw Error("Source changed.");
       const read = {
         ...all,
-        jobs: all.jobs.filter((j) => titleIndex(settings.titles, j.title) >= 0),
+        jobs: all.jobs.filter((j) => {
+          const match = matchTitle(settings.titles, j.title);
+          return match.index >= 0 || match.conflict;
+        }),
       };
       book.boards.settle(name, token, { read, postings: all.jobs.length });
     } catch {

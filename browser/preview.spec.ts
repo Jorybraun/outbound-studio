@@ -1487,3 +1487,116 @@ test("inspect the exact step instruction and clear private details when changing
   ).toBe(false);
   await button(page, "Discard").click();
 });
+
+test("inspect the title repair, reject forged verification and preserve the unsaved workflow", async ({
+  page,
+}) => {
+  const example = JSON.parse(
+    readFileSync("app/agents/example-factory.json", "utf8"),
+  );
+  const snapshot =
+    process.env.STUDIO_TEST_FACTORY === "1"
+      ? JSON.parse(readFileSync("evidence/factory-report.json", "utf8"))
+      : example;
+  await page.goto("/agents.html#factory");
+  const log = page.getByRole("dialog", { name: "Operator work log" });
+  const repair = log.getByRole("region", { name: "Software repair" });
+  const tests = repair.locator(".wa-title-tests");
+  const decision = repair.locator(".wa-code-decision");
+  async function verifyRepair({ factory } = example) {
+    await expect(
+      log.getByRole("heading", { name: "A job title fix needs human review" }),
+    ).toBeVisible();
+    await expect(log).toContainText("Verified a reversible patch for review");
+    await expect(log).toContainText("Held disputed job titles");
+    await expect(log).toContainText("C# Engineer");
+    await expect(log).toContainText("C++ Engineer");
+    await expect(repair.locator("dt")).toHaveText([
+      "Postings quarantined",
+      "Checks affected",
+      "Proposals tested",
+    ]);
+    await expect(repair.locator("dd")).toHaveText(["12", "2", "2"]);
+    await expect(repair.locator("time")).toHaveCount(2);
+    await expect(tests.locator(":scope > .line")).toContainText(
+      /Current logic.*[1-9]\d* of \d+ failed/,
+    );
+    await expect(tests.locator(":scope > code")).toContainText(
+      "value.normalize",
+    );
+    await expect(tests.locator("summary")).toContainText(
+      /Proposal 1.*[1-9]\d* of \d+ failed/,
+    );
+    await expect(tests.locator(".wa-selected-code")).toContainText(
+      "Proposal 2",
+    );
+    await expect(tests.locator(".wa-selected-code")).toContainText(
+      factory.checks + " of " + factory.checks + " passed",
+    );
+    await expect(tests.locator(".wa-selected-code code")).toContainText(
+      /\+#|#\+/,
+    );
+    await expect(decision).toContainText("Patch " + factory.patch.ticket);
+    await expect(decision).toContainText(factory.patch.revision);
+    await expect(decision).toContainText("patch can be reversed");
+    await expect(decision).toContainText("Nothing has been merged");
+    await expect(repair).toContainText("1 of 1 today · 1 of 3 total");
+    expect(
+      await log
+        .locator(".wa-scroller")
+        .evaluate((d) => d.scrollWidth <= d.clientWidth),
+    ).toBe(true);
+  }
+  await expect(log).toContainText("Offline example");
+  await expect(log).toContainText("fictional run");
+  await verifyRepair();
+  await page.screenshot({ path: "evidence/factory.png" });
+  await tests.locator("summary").click();
+  await expect(tests.locator("details code")).toBeVisible();
+  await expect(tests.locator("details")).toContainText(
+    example.factory.proposals[0].revision,
+  );
+  await button(page, "Back to source example").click();
+  await expect(page).toHaveURL(/#sources$/);
+  await expect(repair).toHaveCount(0);
+  await button(page, "Close work log").click();
+  await expect(page).toHaveURL(/agents\.html$/);
+  const unsaved = "Unsaved title check";
+  await page.getByLabel("Agent name").fill(unsaved);
+  await button(page, "Work log").click();
+  await button(page, "Source example").click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button(page, "See software repair").click();
+  await expect(page).toHaveURL(/#factory$/);
+  await verifyRepair();
+  await expect(decision).toBeInViewport();
+  await page.screenshot({ path: "evidence/factory-phone.png" });
+
+  async function load(value: unknown) {
+    await page.getByLabel("Open activity report").setInputFiles({
+      name: "factory.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(value)),
+    });
+  }
+  await load(snapshot);
+  await expect(button(page, "Show example")).toBeVisible();
+  await expect(log).toContainText(
+    snapshot.mode === "example" ? "Offline example" : "Local snapshot",
+  );
+  await verifyRepair(snapshot);
+  await load({ ...snapshot, mode: "local" });
+  await expect(log).toContainText("Local snapshot");
+  await expect(log).not.toContainText("fictional run");
+  const invalid = structuredClone(snapshot);
+  invalid.factory.patch.verified += 1;
+  await load(invalid);
+  await expect(log.getByRole("alert")).toContainText("unchanged");
+  await expect(log).toContainText("Local snapshot");
+  await verifyRepair(snapshot);
+  await button(page, "Show example").click();
+  await expect(repair).toHaveCount(0);
+  await button(page, "Close work log").click();
+  await expect(page.getByLabel("Agent name")).toHaveValue(unsaved);
+  await button(page, "Discard").click();
+});

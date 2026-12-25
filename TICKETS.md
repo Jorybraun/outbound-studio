@@ -254,3 +254,24 @@ Every change starts with a ticket. A proposal records an idea and its acceptance
 
 - Open the previous purpose, added instruction, evidence requirement and retained tools in context. Use an exact offline export for the built-in example. Keep the aggregate report free of instructions. For a local case accept a separate private inspection file in memory only. Validate its case, workflow revisions, scope, guardrails and single-step change before showing it. Reject altered graphs and mismatched reports. Never execute the input, replace the open workflow or store private details in browser storage.
 - Verify with a fresh offline CLI export and in-browser checks of a matching file, invalid changes, switching reports, a phone and an unsaved edit.
+
+## OS-033 · Quarantine ambiguous job titles before research
+
+**Selected.** Owner — Studio discovery. Write paths TICKETS.md, integrations/eve/{discovery.ts,discovery-host.ts,title-key.ts,factory-*.ts}, app/agents/activity.ts and ignored evidence/. Stay in prototype/loop-preview.
+
+- Reproduce confusion of C, C++ and C# roles in the current normalizer. Separate the editable pure title function from evidence gates. Compare the selected role against an independent Unicode token check that preserves # and +. Quarantine disagreements for local and cached discovery, retain aggregate counts and leave other companies and holds intact. Only metadata about the problem can enter the work log.
+- Verify both false matches and missed matches, whole words, mixed case and punctuation, permissions and the existing source drill.
+
+## OS-034 · Turn repeat incidents into tested source patches
+
+**Selected.** Owner — Studio operator. Write paths TICKETS.md, README.md, docs/operator-goal.md, integrations/eve/{README.md,book.ts,cli.ts,cli.test.ts,mission.ts,mission-report.ts,supervise.ts,title-key.ts,factory-*.ts}, app/agents/{factory.ts,activity.ts,example-factory.json} and ignored evidence/. Each generated review worktree is restricted to integrations/eve/title-key.ts, a generated regression test and its own ticket under integrations/eve/repairs/. Never merge a proposal or publish private data.
+
+- Give Eve an explicit local maintenance permission and independent session limits. Detect the fault on consecutive checks, persist its scope, requirements, tests, decisions and previous rejected edits. Limit attempts, fence stale and interrupted work, honor pauses and let an operator stop the case. Keep the unaffected discovery/experiment path running.
+- Let the embedded agent inspect redacted incident history and the current pure function. Have it author a checked sequence of TypeScript transformations, test alternatives, and select only a passing change. Studio controls the scope, executable grammar, regression suite and hidden checks. No model shell or arbitrary source execution. Generate the actual patch on the pinned base in a separate Git worktree, prove the regression fails before and passes after, verify the patch and reverse patch, and provide an inspection command. Stage for human review only.
+- Use a fictional offline drill, test adversarial and interrupted runs, verify application to the actual saved source and demonstrate restart and duplicate behavior. No external calls, messages, paid models, persistent worker installation or push.
+
+## OS-035 · Inspect the software factory in Studio
+
+**Selected.** Owner — Studio editor. Write paths TICKETS.md, app/agents/{factory-view.tsx,activity-view.tsx,activity.css,page.tsx}, browser/preview.spec.ts and ignored evidence/.
+
+- Show the recurrence, business impact, changed logic, regression outcomes, independent allowance and exact human decision in Work log. Keep the workflow editor central. Make the example reachable without growing the existing example list into a row of tabs. Verify desktop, phone, imported CLI output, invalid counts and unsaved edits.

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { factorySchema } from "./factory";
 import { recoverySchema } from "./recovery";
 import { toolIds } from "./contract";
 export const actions = {
@@ -40,6 +41,7 @@ export const discoverySummary = z
     stale: n,
     missing: n,
     postings: n,
+    titleConflicts: n.optional(),
     ignored: n,
     duplicates: n,
     matching: n,
@@ -74,7 +76,7 @@ export const discoverySummary = z
   .refine(
     (v) =>
       v.boards === v.healthy + v.failed + v.stale + v.missing &&
-      v.matching <= v.postings &&
+      v.matching + (v.titleConflicts ?? 0) <= v.postings &&
       v.matched <= v.matching &&
       v.companies <= v.boards &&
       v.companies - v.unavailable <= v.healthy &&
@@ -182,6 +184,7 @@ export const activitySchema = z
     phase,
     baseline: revision,
     sessions: n,
+    factory: factorySchema.optional(),
     recovery: recoverySchema.optional(),
     discovery: discoverySummary.optional(),
     allowance: allowance.optional(),
@@ -205,6 +208,14 @@ export const activitySchema = z
             "research completed",
             "research failed",
             "research interrupted",
+            "software watching",
+            "software isolated",
+            "software testing",
+            "software review",
+            "software blocked",
+            "software stopped",
+            "software resolved",
+            "software unavailable",
           ]),
           phase: phase.optional(),
           count: n.optional(),
@@ -222,6 +233,15 @@ export const activitySchema = z
       : v.rounds.every((r) => !r.research),
   )
   .refine((v) => {
+    if (
+      v.factory &&
+      (v.mode === "rehearsal" ||
+        !v.discovery?.healthy ||
+        v.factory.lastAt > v.checked ||
+        (v.factory.state !== "stopped" &&
+          v.factory.affected !== (v.discovery.titleConflicts ?? 0)))
+    )
+      return false;
     if (
       v.rounds.some(
         (t) =>

@@ -1,0 +1,215 @@
+{
+  "format": "studio.activity/v1",
+  "mode": "example",
+  "checked": "2026-01-02T01:00:00.000Z",
+  "phase": "observing",
+  "baseline": "1fcb3fddd3",
+  "sessions": 1,
+  "factory": {
+    "id": "a51d283179",
+    "state": "review",
+    "firstAt": "2026-01-02T00:00:00.000Z",
+    "lastAt": "2026-01-02T01:00:00.000Z",
+    "observations": 2,
+    "affected": 12,
+    "daily": 1,
+    "total": 3,
+    "used": 1,
+    "usedToday": 1,
+    "before": [
+      {
+        "op": "unicode",
+        "form": "NFKC"
+      },
+      {
+        "op": "lowercase"
+      },
+      {
+        "op": "words",
+        "keep": ""
+      },
+      {
+        "op": "trim"
+      }
+    ],
+    "checks": 86,
+    "failed": 33,
+    "attempts": 1,
+    "proposals": [
+      {
+        "revision": "1da30ccf18",
+        "program": [
+          {
+            "op": "unicode",
+            "form": "NFKC"
+          },
+          {
+            "op": "lowercase"
+          },
+          {
+            "op": "words",
+            "keep": "+"
+          },
+          {
+            "op": "trim"
+          }
+        ],
+        "failed": 17
+      },
+      {
+        "revision": "70795685fb",
+        "program": [
+          {
+            "op": "unicode",
+            "form": "NFKC"
+          },
+          {
+            "op": "lowercase"
+          },
+          {
+            "op": "words",
+            "keep": "+#"
+          },
+          {
+            "op": "trim"
+          }
+        ],
+        "failed": 0
+      }
+    ],
+    "patch": {
+      "ticket": "OS-034-a51d283179",
+      "revision": "70795685fb",
+      "verified": 86,
+      "reversible": true
+    }
+  },
+  "discovery": {
+    "boards": 84,
+    "healthy": 84,
+    "failed": 0,
+    "stale": 0,
+    "missing": 0,
+    "postings": 168,
+    "titleConflicts": 12,
+    "ignored": 0,
+    "duplicates": 84,
+    "matching": 84,
+    "companies": 84,
+    "unavailable": 0,
+    "empty": 0,
+    "unmatched": 0,
+    "matched": 84,
+    "eligible": 84,
+    "held": 0,
+    "research": 0,
+    "excluded": 0,
+    "reasons": {
+      "hold": 0,
+      "policy": 0,
+      "signal": 0,
+      "fresh": 0,
+      "live": 0,
+      "uk": 0,
+      "code": 0,
+      "team": 0,
+      "owner": 0,
+      "proof": 0,
+      "route": 0,
+      "generic": 0,
+      "url": 0,
+      "conflict": 0,
+      "copy": 0,
+      "segment": 0
+    }
+  },
+  "allowance": {
+    "daily": 9,
+    "total": 18,
+    "usedToday": 0,
+    "used": 0
+  },
+  "rounds": [
+    {
+      "started": "2026-01-02T00:00:00.000Z",
+      "closes": "2026-01-09T00:00:00.000Z",
+      "a": "1fcb3fddd3",
+      "b": "6f3b4b30c2",
+      "A": {
+        "assigned": 43,
+        "contacted": 0,
+        "qualified": 0,
+        "optOuts": 0,
+        "wrongTeam": 0,
+        "hardBounces": 0,
+        "contaminated": 0
+      },
+      "B": {
+        "assigned": 41,
+        "contacted": 0,
+        "qualified": 0,
+        "optOuts": 0,
+        "wrongTeam": 0,
+        "hardBounces": 0,
+        "contaminated": 0
+      },
+      "selection": "none",
+      "decision": "pending",
+      "holds": {
+        "hold": 0,
+        "policy": 0,
+        "conflict": 0,
+        "copy": 0
+      },
+      "intake": {
+        "companies": 84,
+        "held": 0,
+        "research": 0,
+        "excluded": 0,
+        "review": 84
+      },
+      "research": {
+        "completed": 0,
+        "available": 0,
+        "failed": 0,
+        "interrupted": 0,
+        "running": 0,
+        "pending": 84,
+        "sessions": 0
+      },
+      "available": 84
+    }
+  ],
+  "work": [
+    {
+      "at": "2026-01-02T01:00:00.000Z",
+      "action": "software review"
+    },
+    {
+      "at": "2026-01-02T01:00:00.000Z",
+      "action": "software testing"
+    },
+    {
+      "at": "2026-01-02T01:00:00.000Z",
+      "action": "check",
+      "phase": "observing"
+    },
+    {
+      "at": "2026-01-02T01:00:00.000Z",
+      "action": "software isolated"
+    },
+    {
+      "at": "2026-01-02T00:00:00.000Z",
+      "action": "experiment",
+      "count": 84
+    },
+    {
+      "at": "2026-01-02T00:00:00.000Z",
+      "action": "software watching"
+    },
+    {
+      "at": "2026-01-02T00:00:00.000Z",
+      "action": "day"
+    }
+  ]
+}

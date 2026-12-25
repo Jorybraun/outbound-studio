@@ -1,3 +1,4 @@
+import { FactoryStore } from "./factory-store";
 import { RecoveryStore } from "./recovery-store";
 import { rowKey } from "./discovery";
 import { BoardStore } from "./board-store";
@@ -42,6 +43,7 @@ const time = () => new Date().toISOString();
 export class ThinArm extends Error {}
 export class Book {
   private db: DatabaseSync;
+  readonly factory: FactoryStore;
   readonly recovery: RecoveryStore;
   readonly research: ResearchStore;
   readonly boards: BoardStore;
@@ -69,6 +71,9 @@ export class Book {
    CREATE TABLE IF NOT EXISTS log(seq INTEGER PRIMARY KEY,workspace TEXT,at TEXT,job TEXT,action TEXT,payload TEXT);
    CREATE TABLE IF NOT EXISTS lessons(workspace TEXT,campaign TEXT,result TEXT,PRIMARY KEY(workspace,campaign));
   `);
+    this.factory = new FactoryStore(this.db, this.workspace, (run) =>
+      this.transaction(run),
+    );
     this.recovery = new RecoveryStore(this.db, this.workspace, (run) =>
       this.transaction(run),
     );
@@ -114,6 +119,7 @@ export class Book {
       this.saveStanding(token, state);
       this.research.interrupt();
       this.recovery.interrupt(time());
+      this.factory.interrupt(time());
     });
   }
   saveStanding(token: string, state: object) {

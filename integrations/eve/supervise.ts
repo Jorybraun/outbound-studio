@@ -2,6 +2,7 @@ import { readFileSync, lstatSync } from "node:fs";
 import { dirname, resolve, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { Book } from "./book";
+import { maintain, type Maintenance } from "./factory-agent";
 import { reviewAdapter } from "./factory";
 import { digest } from "./graph";
 import { collect, leads, type ReadGrant } from "./discovery-host";
@@ -50,6 +51,7 @@ function inputs(book: Book, file: string) {
 type Host = {
   model?: CycleInput["model"];
   reviewCode?: boolean;
+  factory?: Maintenance;
   boards?: ReadGrant;
   specialists?: Permission;
   now?: Date;
@@ -123,11 +125,18 @@ export async function runFiles(book: Book, file: string, options: Host = {}) {
   });
   // The planning lease is released before the first provider call. A second
   // controller may pause or record new holds while a specialist is working.
+  const maintenance =
+    !refreshing &&
+    result.phase !== "busy" &&
+    options.factory &&
+    options.reviewCode
+      ? await maintain(book, context, options.factory)
+      : undefined;
   const research =
     !refreshing && options.specialists && result.phase === "observing"
       ? await dispatchOne(book, context, options.specialists)
       : undefined;
-  return { ...result, research, acquisition, refreshing };
+  return { ...result, research, acquisition, refreshing, maintenance };
 }
 
 // One controller per process. Data changes wake the loop and time boundaries

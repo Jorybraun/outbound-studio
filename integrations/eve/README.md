@@ -235,6 +235,34 @@ Only after approval, configure a new mission with a reviewed employer registry a
 
 Requests are read-only, use fixed provider hosts, reject redirects and count against daily UTC and lifetime limits before dispatch. A cycle attempts up to three due boards. Supervision can continue in batches while the process stays open. A failed refresh invalidates the previous reading. Planning and specialist permissions remain separate. This integration monitors known employers. Finding new employers, independently verifying people and running a scheduled service still require additional work. The local checks use intercepted responses and provide no live provider evidence.
 
+## Review a software repair
+
+Open [Software repair](http://127.0.0.1:4179/agents.html#factory) or use **Work log → Source example → See software repair**. To generate the same example from this directory, run the following command and open the JSON report in Work log.
+
+```sh
+npm run --silent studio -- factory-report > /tmp/studio-fictional-repair.json
+```
+
+The offline example runs two checks one hour apart on a fictional clock with scripted model responses. An employer search for C++ Engineer also matched C# Engineer. Studio held 12 ambiguous postings. Each affected company had another valid opening, so 84 companies entered the draft experiment. No delivery or outside service is involved. The rehearsal can replay the original policy after a fix.
+
+### What the worker can change
+
+1. Discovery always compares whole-word title matches with an independent Unicode check. A disputed posting cannot qualify a company. The other evidence and suppression checks still apply.
+2. A new discovery mission can set `"factorySessions": {"daily": 1, "total": 3}`. After two affected checks at least an hour apart the operator can open a case. Retrying the same check does not create a second observation. No coding session starts without the explicit `--allow-factory --review-code --allow-model` flags on an authorized `cycle` or `supervise` command and a matching provider model. These flags can also authorize paid planning and isolated adapter review. A grant for a single experiment cannot authorize software changes. Granting maintenance does not authorize board requests, research, publishing or contact.
+3. One reservation covers the author session. There are at most three reservations per case, at least one hour apart, under the workspace daily UTC and lifetime limits. A session may test up to three new sequences of normalization, lowercasing, punctuation filtering, space collapsing and trimming. Eve receives the pure function, fixed requirements, earlier attempts, fictional examples and selected log timestamps and action names. It has no shell or general file tool. A paused mission, stale input, expired lease, interrupted session or failed verification cannot advance a patch. Interrupted reservations remain charged.
+4. The host generates TypeScript, a ticket and an independent test in a detached Git worktree. It checks that the original fails and the candidate passes all 86 cases, then checks forward and reverse patch application. The checkout stays untouched. Only the operator may merge. The operator should inspect the exact base and diff and run the broader discovery tests before accepting any change.
+
+### Inspect or withdraw a case
+
+Use the ten hexadecimal characters following `OS-034-` on the repair card. Replace the placeholders with your own local identifiers. Inspection and stopping do not call a model.
+
+```sh
+npm run --silent studio -- inspect-patch <case-id> --workspace <workspace-id>
+npm run --silent studio -- stop-patch <case-id> --workspace <workspace-id>
+```
+
+The first command verifies the current base, detached diff and patch digest before revealing local paths. Save the reviewed patch privately before temporary file cleanup. The second command permanently stops that case and disables its review. Neither changes a merged file or recalls a copy. The SQLite ledger retains attempts across restarts. The browser displays a point-in-time report and cannot grant permissions. The fictional report comes from a disposable workspace and has no live case to stop.
+
 ## Optional adapter for an existing Eve project
 
 
