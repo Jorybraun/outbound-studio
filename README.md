@@ -1,0 +1,52 @@
+# Outbound Studio
+
+Design a six-step outbound workflow on a visual canvas. Inspect each tool call, review an editable draft and replay the recorded trace. A local FastAPI process serves the Next.js UI and one asynchronous LangGraph worker on the loopback interface.
+
+**Status** This is a single-operator development snapshot. The default workflow uses local templates. The public repository contains the source code and fictional test cases. You need your own source folder and a trusted Python linter to run the workflow or the tests. A fresh clone alone has no contacts. Studio never automatically sends email or direct messages.
+
+**Contributing** Start with [the tickets](TICKETS.md) and [project rules](AGENTS.md). The proposed features are separate from current behavior.
+
+## First run
+
+Set up [local files](#local-state) and follow the [development steps](#development) first. Open [the studio](http://127.0.0.1:4168/) in a browser.
+
+1. Choose a lead. The initial selection comes from your local source folder. The source files are snapshots. Check the evidence and recipient before using a draft.
+2. Open **Draft copy**. The offline pilot template reads saved copy when available. Edit the Markdown under the Subject, Email and LinkedIn headings. Variables include `{{first}}`, `{{company}}`, `{{subject}}`, `{{email}}` and `{{dm}}`. Replacing the whole template with plain text sets the email body. Save changes.
+3. Choose **Run lead** or **Step**. The active card follows real server events. Pause takes effect at a node boundary. Stop ends the run. Expand a tool in **Live trace** for its inputs and result.
+4. Correct the subject or body at **Review draft**. A failing lint rule keeps the review open. Approval releases a local draft only. The handoff rechecks suppression, the named owner and allowed channels. Opening a mailto link is manual. The worker has no message transport.
+5. Use **Trace** to compare node durations. Play or seek through the timeline. Run history replays the saved configuration and events without executing tools or granting approval. Edits to a pending draft survive drawer changes. A browser reload restores the most recent checkpoint, discarding unsubmitted edits.
+
+## Workflow rules
+
+**Generate** accepts instructions such as “Add an extra review if no roles were found.” Select the added step to edit its condition. Optional steps between research and drafting can run always, when role evidence is present or absent, or for LinkedIn-only accounts. Skipped steps are recorded in the trace. Research reads the two local sources concurrently. Drag steps to reposition them and save. The JSON editor defines execution order, tool sets, restricted JSON schemas, limits and prompts. Each system keeps its own configuration revisions and history. All systems use the same local account files.
+
+The engine supports forward branches under the six mandatory 00Q operations. It does not interpret arbitrary diagrams, run a general cyclic graph, poll inboxes, or execute the seven reply paths on plate 01. The ten job names are supported in storage. Only the 00Q path and extra research or review steps have execution handlers. The internal send job creates a reviewable draft. Stop does not write back to suppression files.
+
+Template mode is deterministic. Its output chunks are labeled as template text. The local generator recognizes review gates, evidence steps, concise drafting, roles and questions, and saves the motion in the prompt. Optional Apple Intelligence and Ollama adapters use local models only. Apple Intelligence requires a compatible Mac and the built adapter. Ollama requires the selected model on the local server. Unavailable models fail visibly. No provider calls are needed for the default flow. Paid tools are disabled. The optional Firecrawl guard uses operator-supplied local balance information and pauses below 100 credits, including when unknown. It does not fetch a live balance or scrape. All supported tools run at zero USD cost.
+
+## Local state
+
+Use the ignored file `sources.local.json` with a single `source` field containing the absolute path of the trusted export folder. The process can instead read `STUDIO_SOURCE`, with priority over this file. The fallback folder is `sources/` inside this project. The runtime reads files from that folder. Only use a folder you trust, because the current linter is executable Python. See [fixtures.py](fixtures.py) for the fictional example layout.
+
+- `handoff/master-accounts.json`, `handoff/suppression.md` and `handoff/ab-founder-20-2026-12-25.json`
+- `handoff/check_slop.py` is executed locally. Use a trusted script.
+- `data.json` supplies role evidence. Optional `operator-state.json` supplies account and pilot holds.
+
+The sources remain in their original location. `runtime.sqlite3` stores sessions, specs, jobs, events and append-only step results. `runtime.sqlite3.checkpoints.sqlite3` stores LangGraph checkpoints separately to avoid writer contention. Both can contain private content. Keep them local. Bind to loopback with one worker only. No remote access or deployment is configured.
+
+## Development
+
+Use Python 3.12, uv, Node.js with npm and a trusted source folder. Run from this directory. Rebuild after UI changes and restart the server after backend changes. The macOS launcher assumes a local job wrapper. The commands below work without it.
+
+```sh
+uv sync --frozen --python 3.12
+npm ci --ignore-scripts --no-audit --no-fund
+NEXT_TELEMETRY_DISABLED=1 npm run build
+.venv/bin/python -B -m pytest -q -p no:cacheprovider
+npm test
+.venv/bin/python -B -m uvicorn server:app --host 127.0.0.1 --port 4168 --no-access-log
+```
+
+The Playwright configuration uses Chrome and one worker with a temporary synthetic source folder on port 4178. Tests use fictional contacts and the real local lint script. Optional Apple adapter build on macOS 26 uses `swiftc -parse-as-library LocalModel.swift -o .local-model`.
+
+The canvas uses React Flow and Agrex replay. The tool card is the public [affectUI component](https://www.affectui.com/components/tool-call-card) with its license in `app/ui/LICENSE`. The approval editor and trace waterfall are local components.
