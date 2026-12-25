@@ -35,4 +35,4 @@ Start the day with a prioritized list of planned work, expected evidence and dep
 
 ## Evidence today
 
-The preview evaluates two synthetic domains. It can compare a field change, show a record-level explanation and restore a local definition. The [optional Eve tools](../integrations/eve/README.md) expose catalog, simulation and a local SQLite rehearsal. The browser and Node journal are separate. Continuous live monitoring, validated buyer learning, autonomous code repair, production deployment and outreach remain outside this prototype.
+The preview evaluates two synthetic domains. It can compare a field change, show a record-level explanation and restore a local definition. The [optional Eve tools](../integrations/eve/README.md) expose catalog, simulation and a local SQLite rehearsal. An optional hourly sandbox can correct one registered field mapping, retain the prior definition, revalidate its lesson on the next check and suspend changes after rollback. The browser and Node journal are separate. Continuous live monitoring, validated buyer learning, autonomous code repair, production deployment and outreach remain outside this prototype.

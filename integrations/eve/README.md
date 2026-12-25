@@ -24,14 +24,16 @@ Use a single local Node 24 host with a persistent working directory. Keep `evide
 
 | File | Destination |
 | --- | --- |
-| `monitor.ts` and `journal.ts` | `integrations/eve/` |
-| `studio_monitor.ts` | `agent/tools/` |
+| `monitor.ts`, `journal.ts` and `sandbox.ts` | `integrations/eve/` |
+| `studio_monitor.ts` and `studio_sandbox.ts` | `agent/tools/` |
 | `studio_watch.ts` | `agent/schedules/` |
 
-The schedule handler runs the hiring fixture with a deliberately renamed field at 09:00 UTC on weekdays. It calls the simulator directly without a model session or outbound message. The cadence requires a built project running under `eve start`. In `eve dev` a manual POST to `/eve/v1/dev/schedules/studio_watch` triggers one rehearsal. See the installed Eve 1.27 schedule guide in `node_modules/eve/docs/schedules.mdx`.
+When installed and running under `eve start`, the handler runs once an hour at minute zero UTC. It checks the hiring fixture with a renamed field and the support fixture with its original field. The handler makes no model calls or outbound requests. No schedule runs in the browser. In `eve dev` the schedule needs a manual trigger. See [Eve schedules](https://eve.dev/docs/schedules).
 
-The comparison checks the same unique records against the broken binding, the proposed field and a healthy control. A proposal changes only the binding. If a record reaches a different stop than the control or bypasses a required check, the proposal is withheld. Even a passing comparison requires operator review. The original definition accompanies the proposal for rollback.
+The sandbox keeps its own private pipeline definition in `evidence/eve-sandbox.sqlite3`. It limits automatic edits to a registered field mapping. Each check compares the same record IDs and every stop reason with a healthy control. Later ticks reuse the scoped mapping only after retesting it. A new baseline creates a fresh scope. Retries in the same UTC hour return the original receipt. Inspect current state with the history action. A rollback restores the original definition and suspends automatic corrections for that scope. The operator must review a new baseline before resuming it.
 
-Each completed check records its cause, ID, time, starter revision, result and next action in `evidence/eve-monitor.sqlite3`. A SQLite write transaction keeps the run and lesson together. Repeated findings share one lesson per fixture and revision. The agent can request the ten most recent runs and lessons with `studio_monitor` using `{"source":"hiring","action":"history"}`. Use `normal` or `renamed` as the action to record another check on `hiring` or `support`.
+Use `studio_sandbox` with source, scenario and action. The actions are `history`, `check` and `rollback`. History returns a daily plan and the most recent 24 cycles. Each receipt records time, tool or schedule as the cause, scenario, before and after programs, counts, any lesson reused, and the next action. This is a synthetic regression check. It cannot establish whether a campaign works.
 
-The journal belongs to this installation. The browser preview has a separate log. This schedule rehearses fixture drift, never touches an active definition and provides no evidence of unattended service availability.
+For diagnosis without changing even the sandbox program, `studio_monitor` records checked proposals and deduplicates lessons in `evidence/eve-monitor.sqlite3`. Its history action returns the most recent ten runs and lessons. The preview keeps a separate browser log. No tool writes live records, edits application source, deploys or sends messages.
+
+For local verification in a checkout with Eve 1.27.0, Zod 4 and tsx available, run `npx tsx integrations/eve/monitor.test.ts`. The tests use isolated temporary directories and no provider credentials.

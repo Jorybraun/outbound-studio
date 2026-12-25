@@ -110,3 +110,11 @@ Every change starts with a ticket. A proposal records an idea and its acceptance
 ## OS-013 · Trace handoffs across workflows
 
 **Selected.** Owner — Studio prototype. Use the supplied activity-map image as a visual reference. Write paths TICKETS.md, README.md, app/preview/pipeline/, app/preview/loop-studio.tsx and browser/preview.spec.ts. Draw the actual simulated stage transitions and destinations. Let an operator select a stage, a route or a stop, then open that slice of the data sheet. Keep the funnel available. Test counts, filters, both domains, keyboard and phone navigation.
+
+## OS-014 · Reuse an experimentally verified repair in isolation
+
+**Selected.** Owner — Studio runtime. Write paths TICKETS.md, docs/operator-goal.md and integrations/eve/. Let a bounded scheduled check correct a source mapping in a private simulation and verify that the next run uses it. Keep the old and new programs with the experiment and its evidence. A change to the source or baseline invalidates stale knowledge.
+
+- Give the agent a source catalog, a pipeline builder, scoped diagnostic history and a sandbox. Require a model choice for chat and disable general tools. Scheduling a deterministic check needs no model.
+- Isolate each synthetic source and schema version. Check once per hourly slot. Deduplicate replayed triggers, enforce all stops, preserve previous revisions, and revalidate the candidate against a healthy control on each run. Expose the work plan, active sandbox definition and rollback.
+- Verify the optional tools locally without running provider sessions, using only temporary fixture stores. The sandbox must never activate browser, LangGraph or production changes.

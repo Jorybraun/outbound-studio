@@ -11,7 +11,12 @@ type Cause = "schedule" | "tool";
 // One local installation, one fixed path. The caller cannot select a database.
 export function monitor(source: string, scenario: Scenario, cause: Cause) {
   const check = diagnose(source, scenario);
-  const run = { runId: randomUUID(), at: new Date().toISOString(), cause, ...check };
+  const run = {
+    runId: randomUUID(),
+    at: new Date().toISOString(),
+    cause,
+    ...check,
+  };
   mkdirSync("evidence", { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(path);
   try {
@@ -24,10 +29,17 @@ export function monitor(source: string, scenario: Scenario, cause: Cause) {
         PRIMARY KEY(scope, revision, lesson)
       );
     `);
-    const learned = check.lesson !== null && db.prepare(
-      "INSERT OR IGNORE INTO lessons VALUES (?, ?, ?, ?)"
-    ).run(check.scope, check.revision, check.lesson, run.runId).changes === 1;
-    db.prepare("INSERT INTO work VALUES (?, ?, ?)").run(run.runId, check.scope, JSON.stringify(run));
+    const learned =
+      check.lesson !== null &&
+      db
+        .prepare("INSERT OR IGNORE INTO lessons VALUES (?, ?, ?, ?)")
+        .run(check.scope, check.revision, check.lesson, run.runId).changes ===
+        1;
+    db.prepare("INSERT INTO work VALUES (?, ?, ?)").run(
+      run.runId,
+      check.scope,
+      JSON.stringify(run),
+    );
     db.exec("COMMIT");
     return { ...run, learned };
   } finally {
@@ -40,16 +52,24 @@ export function recent(source: string) {
   if (!existsSync(path)) return { scope, work: [], lessons: [] };
   const db = new DatabaseSync(path, { readOnly: true });
   try {
-    const work = db.prepare(`
+    const work = db
+      .prepare(
+        `
       SELECT run_id AS runId, json_extract(payload, '$.at') AS at,
         json_extract(payload, '$.cause') AS cause, json_extract(payload, '$.revision') AS revision,
         json_extract(payload, '$.result') AS result, json_extract(payload, '$.next') AS next
       FROM work WHERE scope = ? ORDER BY rowid DESC LIMIT 10
-    `).all(scope);
-    const lessons = db.prepare(`
+    `,
+      )
+      .all(scope);
+    const lessons = db
+      .prepare(
+        `
       SELECT revision, lesson, first_run AS firstRun
       FROM lessons WHERE scope = ? ORDER BY rowid DESC LIMIT 10
-    `).all(scope);
+    `,
+      )
+      .all(scope);
     return { scope, work, lessons };
   } finally {
     db.close();

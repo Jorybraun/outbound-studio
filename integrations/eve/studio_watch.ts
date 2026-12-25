@@ -1,11 +1,11 @@
 import { defineSchedule } from "eve/schedules";
-import { monitor } from "../../integrations/eve/journal";
+import { hourlyChecks } from "../../integrations/eve/sandbox";
 
-// A local rehearsal, intentionally independent of any model or channel.
+// Only run this optional schedule inside a dedicated, local fixture project.
 export default defineSchedule({
-  cron: "0 9 * * 1-5",
+  cron: "0 * * * *",
   timezone: "UTC",
   run() {
-    monitor("hiring", "renamed", "schedule");
+    hourlyChecks();
   },
 });
