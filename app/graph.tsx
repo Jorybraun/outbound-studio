@@ -151,6 +151,7 @@ type Props = {
   locked: boolean;
   dark: boolean;
   sidebar: boolean;
+  rowBreak?: number;
 };
 const payloads = {
   signal: "GateResult",
@@ -167,7 +168,7 @@ function Board(p: Props) {
   const [nodes, setNodes, onNodesChange] = useNodesState<Card>([]);
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   const steps = p.steps;
-  const lower = steps.length - 3;
+  const lower = p.rowBreak ?? steps.length - 3;
   useEffect(() => {
     if (!box) return;
     let timer: number;
@@ -231,14 +232,19 @@ function Board(p: Props) {
         !skipped &&
         !p.events.some((e) => e.type === "state" && e.node === n.id);
       return {
-        id: from.id + n.id,
+        id: from.id + ":" + n.id,
         source: from.id,
         target: n.id,
         sourceHandle: turn ? "down" : "out",
         targetHandle: turn ? "up" : "in",
         type: "smoothstep",
         animated: moving,
-        label: n.when !== "always" ? pretty(n.when) : payloads[from.op],
+        label:
+          n.when !== "always"
+            ? pretty(n.when)
+            : from.outputLabel && !turn && from.outputLabel.length > 17
+              ? from.outputLabel.slice(0, 16) + "…"
+              : (from.outputLabel ?? payloads[from.op]),
         labelStyle: {
           fontSize: 10,
           fontFamily: "var(--mono)",
@@ -390,7 +396,8 @@ export function Graph(p: Props) {
               />
             </div>
             <div className="micro connector">
-              {index === 0 ? "Stop / suppress   ·   " : ""}↓ {payloads[n.op]}
+              {index === 0 ? "Stop / suppress   ·   " : ""}↓{" "}
+              {n.outputLabel ?? payloads[n.op]}
             </div>
           </div>
         ))}

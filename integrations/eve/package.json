@@ -1,0 +1,23 @@
+{
+  "name": "studio-eve-operator",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "studio": "tsx cli.ts",
+    "test": "tsx --test --test-concurrency=1 *.test.ts",
+    "check": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "eve": "1.27.0",
+    "ai": "7.1.4",
+    "zod": "4.6.7",
+    "tsx": "4.21.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.0.15",
+    "typescript": "5.9.3"
+  }
+}

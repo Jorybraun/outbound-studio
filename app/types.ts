@@ -28,6 +28,7 @@ export type Step = {
   prompt_ver: number;
   tools: string[];
   when: string;
+  outputLabel?: string;
   input_schema: object;
   output_schema: object;
   attempts: number;

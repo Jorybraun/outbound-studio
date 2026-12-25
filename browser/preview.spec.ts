@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 
 function button(page: Page, name: string) {
   return page.getByRole("button", { name, exact: true });
@@ -22,6 +22,7 @@ test.beforeEach(async ({ page, baseURL }) => {
       request.method() === "GET" &&
       (u.pathname === "/preview.html" ||
         u.pathname === "/index.html" ||
+        u.pathname === "/agents.html" ||
         u.pathname.startsWith("/_next/") ||
         u.pathname.startsWith("/icon.svg") ||
         u.pathname === "/favicon.ico")
@@ -427,5 +428,209 @@ test("trace stage handoffs, destination totals and exits to matching sheet rows"
   await page.screenshot({ path: "evidence/map-phone.png" });
   expect(
     await page.locator(".pf").evaluate((m) => m.scrollWidth <= innerWidth),
+  ).toBe(true);
+});
+
+test("build an agent, connect it, limit its tools and round-trip the workflow", async ({
+  page,
+}) => {
+  await page.getByRole("link", { name: "Agents", exact: true }).click();
+  await expect(page.locator(".react-flow__node-step")).toHaveCount(6);
+  await expect(page.locator(".react-flow__edge").first()).toBeAttached();
+  await page.screenshot({ path: "evidence/agent-canvas.png" });
+  await button(page, "Add agent").click();
+  await page.getByLabel("Agent name").fill("Confirm remit");
+  await page
+    .getByLabel("Purpose", { exact: true })
+    .fill(
+      "Extract a single example of production scope and state what remains unclear.",
+    );
+  await page.getByLabel("Model", { exact: true }).fill("example/paid");
+  await page.getByLabel("Role evidence", { exact: true }).check();
+  await page.getByLabel("Receives from").selectOption("map_team");
+  await page.getByLabel("Output name").fill("Scope check");
+  await button(page, "Create agent").click();
+  const card = page
+    .locator(".react-flow__node-step")
+    .filter({ hasText: "Confirm remit" });
+  await expect(card).toContainText("Role evidence");
+  await expect(card).not.toContainText("Company profile");
+  await page.reload();
+  await card.click();
+  await expect(page.getByLabel("Purpose", { exact: true })).toHaveValue(
+    /production scope/,
+  );
+  await expect(page.getByLabel("Receives from")).toHaveValue("map_team");
+  await page.getByLabel("Receives from").selectOption("ingest_gate");
+  await button(page, "Save agent").click();
+  await button(page, "Workflow file").click();
+  const received = page.waitForEvent("download");
+  await button(page, "Download").click();
+  const document = readFileSync(await (await received).path(), "utf8");
+  writeFileSync("evidence/agent-flow.json", document);
+  const graph = JSON.parse(document);
+  expect(graph.format).toBe("studio.outbound/v1");
+  expect(graph.nodes[1].tools).toEqual(["role_source"]);
+  expect(graph.nodes[0].pass).toBe(graph.nodes[1].id);
+  expect(graph.nodes[1].next).toBe("read_role");
+  graph.nodes[0].rules.shift();
+  await page.getByLabel("Workflow JSON").fill(JSON.stringify(graph));
+  await button(page, "Load workflow").click();
+  await expect(page.locator("dialog [role=alert]")).toContainText(
+    "required evidence",
+  );
+  await button(page, "Close file").click();
+  await button(page, "Remove agent").click();
+  await button(page, "Confirm removal").click();
+  await expect(card).toHaveCount(0);
+  await button(page, "Workflow file").click();
+  await page.getByLabel("Import workflow").setInputFiles({
+    name: "workflow.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(document),
+  });
+  await expect(page.getByLabel("Workflow JSON")).toHaveValue(/Confirm remit/);
+  await button(page, "Load workflow").click();
+  await expect(card).toBeVisible();
+});
+test("inspect a custom agent on a small screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("link", { name: "Agents", exact: true }).click();
+  await page.locator('[data-step="map_team"]').click();
+  await expect(page.getByLabel("Agent name")).toHaveValue("Map the team");
+  await page.screenshot({ path: "evidence/agent-phone.png" });
+  await button(page, "Close settings").click();
+  await expect(page.getByLabel("Agent name")).toHaveCount(0);
+  expect(
+    await page.locator("main.ac").evaluate((m) => m.scrollWidth <= innerWidth),
+  ).toBe(true);
+});
+
+test("handoff sample uses selected tools, passes the exact result and honors stops", async ({
+  page,
+}) => {
+  await page.getByRole("link", { name: "Agents", exact: true }).click();
+  await button(page, "Test flow").click();
+  const sample = page.locator(".ac-sample");
+  await expect(sample).toContainText("Read the role");
+  await expect(sample.locator("summary")).toHaveCount(1);
+  await sample.getByText("Role evidence", { exact: true }).click();
+  await expect(sample).toContainText("fixture/");
+  await button(page, "Fill from input").click();
+  await expect(page.getByLabel("Sample output")).toHaveValue(/fixture/);
+  await page.getByLabel("Sample output").fill("The role involves deployment.");
+  await button(page, "Pass to Map the team").click();
+  await expect(sample).toContainText("The role involves deployment.");
+  await expect(sample.locator("summary")).toHaveCount(2);
+  await page.getByLabel("Sample output").fill("Review the team first.");
+  await button(page, "Pass to Find a talking point").click();
+  await expect(sample).not.toContainText("The role involves deployment.");
+  await page.getByLabel("Sample output").fill("Confirm scope.");
+  await button(page, "Pass to Prepare draft").click();
+  await expect(sample).toContainText("Review by hand");
+  await expect(sample).toContainText("The role involves deployment.");
+  await expect(sample).toContainText("Confirm scope.");
+  await expect(sample).toContainText("Hi Example owner");
+  await page.getByLabel("Test record").selectOption({ label: "Active hold" });
+  await expect(sample).toContainText("Stopped before agents");
+  await expect(sample).toContainText("Opt-out or active hold");
+  await expect(sample).not.toContainText("Example owner");
+  await expect(sample.locator("summary")).toHaveCount(0);
+  await page.getByLabel("Test record").selectOption({ label: "Missing owner" });
+  await expect(sample).toContainText("Stopped before agents");
+  await button(page, "Back to editing").click();
+  await expect(page.getByLabel("Agent name")).toBeVisible();
+  await button(page, "Toggle theme").click();
+  await button(page, "Test flow").click();
+  await sample.getByText("Role evidence", { exact: true }).click();
+  await page.screenshot({ path: "evidence/agent-sample.png" });
+});
+
+test("switch between a new agent flow, a copy and an untouched original", async ({
+  page,
+}) => {
+  await page.getByRole("link", { name: "Agents", exact: true }).click();
+  await button(page, "Switch workflow").click();
+  await page.getByLabel("Workflow name").fill("Partner research");
+  await page.screenshot({ path: "evidence/agent-library.png" });
+  await button(page, "Create workflow").click();
+  await expect(page.locator(".react-flow__node-step")).toHaveCount(3);
+  await button(page, "Add agent").click();
+  await page.getByLabel("Agent name").fill("Find partner");
+  await page.getByLabel("Purpose", { exact: true }).fill("Check channel fit.");
+  await page.getByLabel("Output name").fill("Partnership evidence");
+  await expect(button(page, "Switch workflow")).toBeDisabled();
+  await button(page, "Create agent").click();
+  await expect(page.locator(".react-flow__node-step")).toHaveCount(4);
+  await button(page, "Switch workflow").click();
+  await page.getByLabel("Workflow name").fill("Partner copy");
+  await page.getByLabel("Copy current agents and draft").check();
+  await button(page, "Create workflow").click();
+  await page.getByLabel("Agent name").fill("Changed partner");
+  await expect(button(page, "Test flow")).toBeDisabled();
+  await button(page, "Save agent").click();
+  await page.reload();
+  await expect(page.getByLabel("Agent name")).toHaveValue("Changed partner");
+  await button(page, "Switch workflow").click();
+  await page.getByRole("button", { name: /Partner research/ }).click();
+  await expect(page.getByLabel("Agent name")).toHaveValue("Find partner");
+  await button(page, "Switch workflow").click();
+  await page.getByRole("button", { name: /Hiring research/ }).click();
+  await expect(page.locator(".react-flow__node-step")).toHaveCount(6);
+});
+
+test("guard against overwriting a flow saved in a second tab", async ({
+  page,
+  context,
+}) => {
+  await page.getByRole("link", { name: "Agents", exact: true }).click();
+  const second = await context.newPage();
+  await second.goto("/agents.html");
+  await expect(second.getByLabel("Agent name")).toHaveValue("Read the role");
+  await page.getByLabel("Agent name").fill("Updated scope");
+  await button(page, "Save agent").click();
+  await expect(page.getByRole("status")).toContainText("Agent saved");
+  await second.getByLabel("Agent name").fill("Stale scope");
+  await button(second, "Save agent").click();
+  await expect(second.locator("main").getByRole("alert")).toContainText(
+    "Another tab",
+  );
+  await button(second, "Discard").click();
+  await second.reload();
+  await expect(second.getByLabel("Agent name")).toHaveValue("Updated scope");
+  await second.close();
+});
+
+test("recover a damaged layout independently and preserve unreadable storage on recovery", async ({
+  page,
+}) => {
+  await page.getByRole("link", { name: "Agents", exact: true }).click();
+  await page.getByLabel("Agent name").fill("Saved role");
+  await button(page, "Save agent").click();
+  await expect(page.getByRole("status")).toContainText("Agent saved");
+  const key = "studio.agent-canvas.v1";
+  await page.evaluate((key) => {
+    const saved = JSON.parse(localStorage.getItem(key)!);
+    saved.flows[0].layout = { read_role: { x: 10001, y: 0 } };
+    localStorage.setItem(key, JSON.stringify(saved));
+  }, key);
+  await page.reload();
+  await expect(page.getByLabel("Agent name")).toHaveValue("Saved role");
+  await page.evaluate((key) => localStorage.setItem(key, "damaged"), key);
+  await page.reload();
+  await expect(button(page, "Add agent")).toBeDisabled();
+  await button(page, "Workflow file").click();
+  await button(page, "Load workflow").click();
+  await expect(button(page, "Add agent")).toBeEnabled();
+  expect(
+    await page.evaluate(
+      (key) =>
+        Object.keys(localStorage).some(
+          (k) =>
+            k.startsWith(key + ".backup.") &&
+            localStorage.getItem(k) === "damaged",
+        ),
+      key,
+    ),
   ).toBe(true);
 });

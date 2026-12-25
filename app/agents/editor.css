@@ -1,0 +1,357 @@
+.ac .toolbar {
+  padding-block: 14px;
+  gap: 8px;
+}
+.ac .node .nodename {
+  overflow-wrap: anywhere;
+}
+.ac .toolbar p {
+  margin: 1px 0 0;
+}
+.ac .toolbar h1 {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 50vw;
+  overflow: hidden;
+}
+.ac .topbar a {
+  font-size: 12px;
+  color: var(--muted);
+}
+.ac aside {
+  width: clamp(335px, 29vw, 440px);
+  position: relative;
+  min-height: 0;
+}
+.ac-form,
+.ac-fields {
+  min-height: 0;
+  flex: 1;
+}
+.ac-form {
+  display: flex;
+  flex-direction: column;
+}
+.ac-fields {
+  padding: 20px 23px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.ac-fields > .line:first-child {
+  height: 30px;
+  margin-right: 28px;
+}
+.ac-fields label:not(.ac-permission) {
+  display: block;
+  margin-top: 15px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.ac-fields input:not([type="checkbox"]),
+.ac-fields select,
+.ac-fields textarea,
+.ac-file textarea {
+  display: block;
+  width: 100%;
+  padding: 9px 11px;
+  margin-top: 6px;
+  line-height: 1.5;
+  font: inherit;
+  font-weight: 400;
+}
+.ac-fields textarea {
+  resize: vertical;
+  min-height: 104px;
+}
+.ac .ac-fields h4 {
+  margin: 14px 0 4px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.ac-fields small,
+.ac-route,
+.ac-bottom {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.ac-fields > .line small {
+  font: 11px var(--mono);
+  text-transform: uppercase;
+}
+.ac .ac-permission {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding-block: 8px;
+  cursor: pointer;
+}
+.ac .ac-permission input {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+  padding: 0;
+  accent-color: var(--ink);
+  margin: 3px 0 0;
+}
+.ac .ac-permission small {
+  font-weight: 400;
+  display: block;
+}
+.ac-route {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 9px;
+  overflow-wrap: anywhere;
+}
+.ac .ac-save,
+.ac-bottom,
+.ac-alert {
+  border-top: 1px solid var(--line);
+  padding: 12px 22px;
+}
+.ac .ac-bottom {
+  min-height: 50px;
+}
+.ac-alert,
+.ac-confirm {
+  color: var(--ink);
+  background: var(--faint);
+  font-size: 12px;
+}
+.ac-confirm button {
+  margin-top: 7px;
+}
+.ac-confirm {
+  padding: 10px;
+  border-radius: 8px;
+}
+.ac-close {
+  position: absolute;
+  top: 18px;
+  right: 12px;
+}
+.ac .ac-form .ac-fields > .line:first-child .push {
+  margin-right: 0;
+}
+.ac-file {
+  color: var(--ink);
+  background: var(--card);
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  width: min(620px, 95vw);
+}
+.ac-file textarea {
+  height: 50vh;
+  margin-bottom: 18px;
+  font: 12px/1.6 var(--mono);
+  background: var(--paper);
+}
+.ac-file label {
+  position: relative;
+  overflow: hidden;
+}
+.ac-file input[type="file"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  cursor: pointer;
+  opacity: 0;
+}
+.ac-file label:focus-within {
+  outline: 1px solid var(--ink);
+}
+.ac-file::backdrop {
+  background: #14141444;
+}
+.ac .nodefoot span:nth-child(2) {
+  max-width: 155px;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ac .node .pill {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 800px) {
+  .ac .workspacebody aside {
+    position: absolute;
+    width: min(400px, 100%);
+    right: 0;
+    top: 0;
+    bottom: 0;
+  }
+  .ac .topbar .slash,
+  .ac .topbar .crumb,
+  .ac .toolbar button span {
+    display: none;
+  }
+  .ac .mobilegraph {
+    padding: 22px;
+  }
+  .ac .toolbar {
+    padding: 11px 14px;
+  }
+  .ac .toolbar h1 {
+    font-size: 16px;
+    max-width: 43vw;
+  }
+  .ac .ac-bottom {
+    font-size: 10px;
+    padding: 8px 14px;
+  }
+  .ac-file {
+    padding: 14px;
+  }
+  .ac-file button,
+  .ac-file label {
+    font-size: 11px;
+    padding-inline: 8px;
+  }
+}
+
+.ac aside[hidden] {
+  display: none;
+}
+.ac-test {
+  gap: 0.25em;
+}
+.ac-sample h2 {
+  margin: 16px 0 6px;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+.ac-note {
+  background: var(--faint);
+  border-radius: 10px;
+  padding: 14px;
+  line-height: 1.55;
+}
+.ac-sample .ac-fields {
+  overflow-wrap: anywhere;
+}
+.ac-sample p {
+  white-space: pre-wrap;
+}
+.ac-sample .ac-note p {
+  margin: 6px 0 0;
+  color: var(--ink);
+  font-size: 13px;
+}
+.ac-sample details {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.ac-sample summary {
+  font-weight: 550;
+  font-size: 13px;
+}
+.ac-pair {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.ac-pair small {
+  min-width: 64px;
+  text-transform: capitalize;
+}
+.ac-sample .primary {
+  white-space: normal;
+  min-height: 34px;
+  height: auto;
+  padding-block: 8px;
+}
+@media (max-width: 520px) {
+  .ac .toolbar h1 {
+    max-width: 32vw;
+  }
+  .ac .toolbar p {
+    font-size: 10px;
+    max-width: 33vw;
+  }
+  .ac .toolbar {
+    gap: 5px;
+  }
+  .ac .toolbar button {
+    padding-inline: 9px;
+  }
+}
+
+.ac .ac-title {
+  padding: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  color: var(--ink);
+  max-width: 100%;
+  height: auto;
+}
+.ac .ac-title span {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.ac .ac-title svg {
+  color: var(--muted);
+}
+.ac-library {
+  width: min(400px, 95vw);
+}
+.ac-sample summary::after {
+  content: "+";
+  margin-left: auto;
+  font-weight: 400;
+}
+.ac-sample details[open] summary::after {
+  content: "−";
+}
+.ac-library section {
+  grid-template-columns: minmax(0, 1fr);
+  display: grid;
+  max-height: 35vh;
+  overflow: auto;
+  gap: 4px;
+}
+.ac-library section button {
+  width: 100%;
+  min-width: 0;
+  justify-content: start;
+  color: var(--ink);
+  background: var(--faint);
+}
+.ac-library small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.ac-library section span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ac-library h4 {
+  margin: 18px 0 10px;
+}
+.ac-library input[type="text"] {
+  padding: 9px 12px;
+  width: 100%;
+  margin-bottom: 8px;
+}
+.ac-library label.ac-permission {
+  font-size: 13px;
+  cursor: pointer;
+  align-items: center;
+  padding: 6px 0;
+}
+.ac-library input[type="checkbox"] {
+  position: static;
+  width: 15px;
+  height: 15px;
+  opacity: 1;
+}

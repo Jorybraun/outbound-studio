@@ -694,3 +694,36 @@
     font-size: 11px;
   }
 }
+
+.lp .ac-link {
+  padding: 7px 10px;
+  font-weight: 550;
+  border-radius: 8px;
+}
+.lp .ac-link:hover {
+  background: var(--faint);
+}
+@media (max-width: 900px) {
+  .lp .ac-link {
+    font-size: 12px;
+    padding: 6px 4px;
+  }
+  .lp .topbar nav {
+    gap: 0;
+  }
+  .lp .topbar nav button {
+    font-size: 11px;
+    padding: 0 4px;
+  }
+}
+@media (max-width: 375px) {
+  .lp .topbar nav .count {
+    display: none;
+  }
+  .lp .topbar nav button {
+    padding: 0 3px;
+  }
+  .lp .topbar nav {
+    justify-content: space-between;
+  }
+}

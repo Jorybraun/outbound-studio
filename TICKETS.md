@@ -118,3 +118,19 @@ Every change starts with a ticket. A proposal records an idea and its acceptance
 - Give the agent a source catalog, a pipeline builder, scoped diagnostic history and a sandbox. Require a model choice for chat and disable general tools. Scheduling a deterministic check needs no model.
 - Isolate each synthetic source and schema version. Check once per hourly slot. Deduplicate replayed triggers, enforce all stops, preserve previous revisions, and revalidate the candidate against a healthy control on each run. Expose the work plan, active sandbox definition and rollback.
 - Verify the optional tools locally without running provider sessions, using only temporary fixture stores. The sandbox must never activate browser, LangGraph or production changes.
+
+## OS-015 · Build and compare agent-authored outbound graphs
+
+**Selected for the independent Studio project.** Owner — Studio runtime. Write paths TICKETS.md, README.md, docs/operator-goal.md, integrations/eve/ and its local package manifest and lock. Development evidence stays ignored. No changes to the live editor, recruiter project or source data.
+
+- Run the installed Eve framework directly with a brief and registered tools. Keep live model usage opt-in and test the full tool loop with a controlled offline model. Add a local entry point and reproducible dependency manifest.
+- Author validated branching graphs with reusable gate, segment, draft and review nodes. No path around eligibility, holds or human review. Persist the exact revision, test evidence, work events and next action.
+- Compare against the same cohort, separate observed outcomes from simulation, retain scoped lessons across restarts and give the next cycle access to them. Verify invalid proposals, duplicate delivery and recovery with synthetic fixtures.
+- Preserve the operator’s ability to inspect output without a model. No transport, paid requests, prospect collection, cloud deployment or production writes during verification.
+
+## OS-016 · Define and connect custom agents on the original canvas
+
+**Selected.** Owner — Studio editor and runtime. Keep the live Studio unchanged. Write paths TICKETS.md, README.md, app/agents/, app/graph.tsx, app/types.ts, app/preview/loop-studio.tsx, app/preview/preview.css, app/page.tsx, integrations/eve/, browser/preview.spec.ts and preview.config.ts. The editor must use the same outbound graph definition as the Eve runtime. No new dependency on the chart.
+
+- Add, name, connect and reorder agents with a purpose, model, explicit tool permissions and named output. An agent reads selected inputs and the previous result. Explain data sources and show how results reach the next step. Keep the actual review and hold rules protected.
+- Create, copy, switch and export local workflows. Test tool inputs and handoffs on the canvas. Validate imports, preserve existing work on error and show when only a local preview is being used. Verify the editor with fictional records on desktop and mobile. Exercise the real Eve dispatch with a controlled test model, no paid calls or messages.

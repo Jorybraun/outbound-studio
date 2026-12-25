@@ -1,0 +1,444 @@
+import { DatabaseSync } from "node:sqlite";
+import { join } from "node:path";
+import { mkdirSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import {
+  cohortSchema,
+  compare,
+  assess,
+  digest,
+  type Graph,
+  type Cohort,
+  type Decision,
+} from "./graph";
+import {
+  assignArm,
+  evaluateOutcomes,
+  receiptSchema,
+  type Receipt,
+  type Experiment,
+} from "./outcomes";
+
+export const workspace = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,51}$/);
+export type Campaign = {
+  id: string;
+  workspace: string;
+  briefHash: string;
+  hypothesis: string;
+  baseline: Graph;
+  candidate: Graph;
+  snapshot: string;
+  experiment: Omit<Experiment, "receipts">;
+};
+const time = () => new Date().toISOString();
+
+// All model-visible tools are scoped to a single work request. Only operator
+// commands can record observations, inspect individual drafts or choose a scope.
+export class Book {
+  private db: DatabaseSync;
+  readonly workspace: string;
+  constructor(scope: string, directory = join(__dirname, "evidence")) {
+    this.workspace = workspace.parse(scope);
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    this.db = new DatabaseSync(join(directory, "studio-operator.sqlite3"));
+    this.db.exec(`
+   PRAGMA busy_timeout=5000;
+   CREATE TABLE IF NOT EXISTS campaigns(workspace TEXT,id TEXT,plan TEXT,PRIMARY KEY(workspace,id));
+   CREATE TABLE IF NOT EXISTS observations(workspace TEXT,campaign TEXT,id TEXT,payload TEXT,PRIMARY KEY(workspace,id));
+   CREATE TABLE IF NOT EXISTS blocks(workspace TEXT,company TEXT,reason TEXT,PRIMARY KEY(workspace,company));
+   CREATE TABLE IF NOT EXISTS log(seq INTEGER PRIMARY KEY,workspace TEXT,at TEXT,job TEXT,action TEXT,payload TEXT);
+   CREATE TABLE IF NOT EXISTS lessons(workspace TEXT,campaign TEXT,result TEXT,PRIMARY KEY(workspace,campaign));
+  `);
+  }
+  close() {
+    this.db.close();
+  }
+  private transaction<T>(run: () => T) {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const r = run();
+      this.db.exec("COMMIT");
+      return r;
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+  note(job: string, action: string, details: object) {
+    this.db
+      .prepare(
+        "INSERT INTO log(workspace,at,job,action,payload) VALUES(?,?,?,?,?)",
+      )
+      .run(this.workspace, time(), job, action, JSON.stringify(details));
+  }
+  history(limit = 40) {
+    return this.db
+      .prepare(
+        "SELECT seq,at,job,action,payload FROM log WHERE workspace=? ORDER BY seq DESC LIMIT ?",
+      )
+      .all(this.workspace, limit)
+      .map((r) => ({
+        seq: Number(r.seq),
+        at: String(r.at),
+        job: String(r.job),
+        action: String(r.action),
+        payload: JSON.parse(String(r.payload)),
+      }));
+  }
+  get(id: string): Campaign {
+    const row = this.db
+      .prepare("SELECT plan FROM campaigns WHERE workspace=? AND id=?")
+      .get(this.workspace, id);
+    if (!row) throw Error("Unknown experiment in this workspace.");
+    return JSON.parse(String(row.plan));
+  }
+  lessons() {
+    return this.db
+      .prepare(
+        `SELECT result FROM lessons WHERE workspace=?
+         AND (json_extract(result,'$.arms.A.contacted') > 0 OR json_extract(result,'$.arms.B.contacted') > 0)
+         ORDER BY rowid DESC LIMIT 12`,
+      )
+      .all(this.workspace)
+      .map((r) => JSON.parse(String(r.result)));
+  }
+  private evidence(id: string): Receipt[] {
+    return this.db
+      .prepare(
+        "SELECT payload FROM observations WHERE workspace=? AND campaign=? ORDER BY rowid",
+      )
+      .all(this.workspace, id)
+      .map((r) => JSON.parse(String(r.payload)));
+  }
+  guard(input: Cohort): Cohort {
+    return this.applyHolds(input);
+  }
+  private applyHolds(
+    input: Cohort,
+    contactedHere?: ReadonlySet<string>,
+  ): Cohort {
+    // Read historical receipts too. A contact blocks other campaigns even
+    // when it fell outside the experiment's measurement window.
+    const holds = new Map<string, string>();
+    const contacts = this.db
+      .prepare(
+        `SELECT DISTINCT json_extract(payload,'$.companyId') AS company
+         FROM observations WHERE workspace=? AND json_extract(payload,'$.kind')='contacted'`,
+      )
+      .all(this.workspace);
+    for (const { company } of contacts) {
+      const id = String(company);
+      if (!contactedHere?.has(id)) holds.set(id, "prior contact");
+    }
+    // Explicit suppressions supersede the same-campaign contact status.
+    for (const row of this.db
+      .prepare("SELECT company,reason FROM blocks WHERE workspace=?")
+      .all(this.workspace)) {
+      holds.set(String(row.company), String(row.reason));
+    }
+    return {
+      ...input,
+      rows: input.rows.map((r) =>
+        holds.has(r.id)
+          ? {
+              ...r,
+              evidence: {
+                ...r.evidence,
+                hold: {
+                  status: "blocked" as const,
+                  source: "Local hold · " + holds.get(r.id),
+                  observedAt: input.asOf,
+                },
+              },
+            }
+          : r,
+      ),
+    };
+  }
+  register(
+    job: string,
+    brief: string,
+    hypothesis: string,
+    cohort: Cohort,
+    baseline: Graph,
+    candidate: Graph,
+    days: number,
+    startedAt = time(),
+  ) {
+    z.iso.datetime().parse(startedAt);
+    z.int().min(1).max(365).parse(days);
+    z.string().trim().min(5).max(350).parse(hypothesis);
+    const normalized = cohortSchema.parse(cohort);
+    const snapshot = digest(normalized);
+    const briefHash = digest(brief);
+    return this.transaction(() => {
+      const { a, b, matched, changed } = compare(
+        baseline,
+        candidate,
+        this.guard(normalized),
+      );
+      const id = digest([
+        this.workspace,
+        snapshot,
+        a.revision,
+        b.revision,
+        briefHash,
+        days,
+      ]);
+      const saved = this.db
+        .prepare("SELECT plan FROM campaigns WHERE workspace=? AND id=?")
+        .get(this.workspace, id);
+      // Replaying a registration returns the frozen assignment, even if
+      // subsequent receipts have made every participant ineligible.
+      if (saved) return this.get(id);
+      if (!changed.length)
+        throw Error(
+          "No eligible company has different copy in both arms. Change the proposal.",
+        );
+      const experiment = {
+        format: "studio.outcomes/v1" as const,
+        experimentId: id,
+        revisionA: a.revision,
+        revisionB: b.revision,
+        startedAt,
+        windowDays: days,
+        companyIds: changed,
+      };
+      const plan: Campaign = {
+        id,
+        workspace: this.workspace,
+        briefHash,
+        hypothesis,
+        baseline: a.graph,
+        candidate: b.graph,
+        snapshot,
+        experiment,
+      };
+      this.db
+        .prepare("INSERT INTO campaigns VALUES (?,?,?)")
+        .run(this.workspace, id, JSON.stringify(plan));
+      this.note(job, "experiment registered", {
+        id,
+        startedAt,
+        days,
+        eligibleInBoth: matched.length,
+        assigned: changed.length,
+        baseline: a.summary,
+        candidate: b.summary,
+        next: "Inspect the paired drafts. Nothing has been contacted.",
+      });
+      return plan;
+    });
+  }
+  record(id: string, input: unknown, asOf = time()) {
+    const fresh = z.array(receiptSchema).max(50000).parse(input);
+    return this.transaction(() => {
+      const plan = this.get(id);
+      const observed = this.evidence(id);
+      const result = evaluateOutcomes(
+        { ...plan.experiment, receipts: [...observed, ...fresh] },
+        asOf,
+      );
+      if (fresh.some((r) => Date.parse(r.at) > Date.parse(asOf)))
+        throw Error("Cannot record a future observation.");
+      let added = 0;
+      for (const receipt of fresh) {
+        const old = this.db
+          .prepare(
+            "SELECT campaign,payload FROM observations WHERE workspace=? AND id=?",
+          )
+          .get(this.workspace, receipt.id);
+        if (
+          old &&
+          (old.campaign !== id || old.payload !== JSON.stringify(receipt))
+        )
+          throw Error("Conflicting receipt ID.");
+        if (old) continue;
+        this.db
+          .prepare("INSERT INTO observations VALUES(?,?,?,?)")
+          .run(this.workspace, id, receipt.id, JSON.stringify(receipt));
+        if (["opt_out", "wrong_team", "hard_bounce"].includes(receipt.kind))
+          this.db
+            .prepare(
+              `INSERT INTO blocks VALUES(?,?,?)
+               ON CONFLICT(workspace,company) DO UPDATE SET reason=excluded.reason
+               WHERE excluded.reason='opt_out'`,
+            )
+            .run(this.workspace, receipt.companyId, receipt.kind);
+        added++;
+      }
+      const { decision, arms, closesAt } = result;
+      const hasContacts = arms.A.contacted + arms.B.contacted > 0;
+      if (
+        decision === "inconclusive" &&
+        !hasContacts &&
+        !result.unmatched &&
+        !arms.A.contaminated &&
+        !arms.B.contaminated
+      )
+        result.reason =
+          "No contact was recorded inside the observation window.";
+      const { reason } = result;
+      const lesson = {
+        id,
+        hypothesis: plan.hypothesis,
+        decision,
+        reason,
+        arms,
+        closesAt,
+        revisionA: plan.experiment.revisionA,
+        revisionB: plan.experiment.revisionB,
+      };
+      const previous = this.db
+        .prepare("SELECT result FROM lessons WHERE workspace=? AND campaign=?")
+        .get(this.workspace, id);
+      const changed =
+        decision !== "pending" &&
+        // Never learn from an empty trial. A late correction can still
+        // invalidate a previously stored result.
+        (hasContacts || !!previous) &&
+        previous?.result !== JSON.stringify(lesson);
+      if (changed)
+        this.db
+          .prepare(
+            "INSERT INTO lessons VALUES(?,?,?) ON CONFLICT(workspace,campaign) DO UPDATE SET result=excluded.result",
+          )
+          .run(this.workspace, id, JSON.stringify(lesson));
+      if (added || changed)
+        this.note(id, "evidence evaluated", {
+          added,
+          decision,
+          reason,
+          closesAt,
+          next:
+            decision === "pending"
+              ? "Recheck at the end of the fixed window."
+              : decision === "inconclusive"
+                ? "Review missing evidence and uncertainty. Do not pick a winner."
+                : "Use the observed result in the next design. Preserve all holds.",
+        });
+      return { ...result, added };
+    });
+  }
+  sweep(asOf = time()) {
+    const plans = this.db
+      .prepare("SELECT id FROM campaigns WHERE workspace=? ORDER BY rowid")
+      .all(this.workspace);
+    return plans.map((r) => this.record(String(r.id), [], asOf));
+  }
+  // A tick can be retried after interruption. The underlying evaluations are
+  // idempotent and only a finished tick gets a receipt in the work log.
+  tick(now = new Date()) {
+    const at = now.toISOString();
+    const day = "day/" + at.slice(0, 10),
+      hour = "hour/" + at.slice(0, 13);
+    const logged = (key: string) =>
+      this.db
+        .prepare(
+          "SELECT payload FROM log WHERE workspace=? AND job=? AND action=? LIMIT 1",
+        )
+        .get(this.workspace, key, "work plan");
+    const previous = logged(hour);
+    if (previous)
+      return { replayed: true, report: JSON.parse(String(previous.payload)) };
+    this.transaction(() => {
+      if (!logged(day))
+        this.note(day, "work plan", {
+          at,
+          priorities: [
+            "Recheck holds and recorded outcomes.",
+            "Investigate conflicting assignments and missing evidence.",
+            "Keep untested revisions in review.",
+          ],
+        });
+    });
+    const results = this.sweep(at);
+    const report = {
+      at,
+      open: results.filter((r) => r.decision === "pending").length,
+      investigate: results
+        .filter(
+          (r) =>
+            r.unmatched ||
+            r.arms.A.contaminated ||
+            r.arms.B.contaminated ||
+            r.decision === "inconclusive",
+        )
+        .map((r) => r.experimentId),
+      nextClose:
+        results
+          .filter((r) => r.decision === "pending")
+          .map((r) => r.closesAt)
+          .sort()[0] ?? null,
+      lessons: this.lessons().length,
+      next: "Review evidence gaps, then recheck next UTC hour. No campaign is activated.",
+    };
+    return this.transaction(() => {
+      const prior = logged(hour);
+      if (prior)
+        return { replayed: true, report: JSON.parse(String(prior.payload)) };
+      this.note(hour, "work plan", report);
+      return { replayed: false, report };
+    });
+  }
+  // Reload the original snapshot by digest. A later opt-out always takes priority.
+  inspect(id: string, cohort: Cohort) {
+    const plan = this.get(id);
+    const normalized = cohortSchema.parse(cohort);
+    if (digest(normalized) !== plan.snapshot)
+      throw Error(
+        "Snapshot differs from this experiment. Use its original input.",
+      );
+    const assigned = new Set(plan.experiment.companyIds);
+    const contacted = new Set(
+      this.evidence(id)
+        .filter((r) => r.kind === "contacted")
+        .map((r) => r.companyId),
+    );
+    const safe = this.applyHolds(normalized, contacted);
+    const a = assess(plan.baseline, safe),
+      b = assess(plan.candidate, safe);
+    return safe.rows.map((row, i) => {
+      const arm = assigned.has(row.id) ? assignArm(id, row.id) : null;
+      const d: Decision = arm === "A" ? a.decisions[i] : b.decisions[i];
+      const visible = d.status === "review" && arm && !contacted.has(row.id);
+      const status =
+        contacted.has(row.id) && d.status === "review"
+          ? "contacted"
+          : !arm && d.status === "review"
+            ? "outside experiment"
+            : d.status;
+      return {
+        companyId: row.id,
+        company: row.company,
+        opening: row.opening,
+        owner: row.owner,
+        arm,
+        status,
+        reason:
+          status === "contacted"
+            ? "prior contact"
+            : status === "outside experiment"
+              ? "not assigned"
+              : d.reason,
+        next:
+          status === "contacted"
+            ? "Wait for a recorded outcome."
+            : status === "outside experiment"
+              ? "No action in this experiment."
+              : d.next,
+        path: d.path,
+        evidence: row.evidence,
+        ...(visible ? { draft: d.draft } : {}),
+      };
+    });
+  }
+  start() {
+    const id = randomUUID();
+    this.note(id, "planning", {
+      next: "Compare a proposed revision with the same companies.",
+    });
+    return id;
+  }
+}

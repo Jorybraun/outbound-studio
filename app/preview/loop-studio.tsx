@@ -243,6 +243,12 @@ export function LoopStudio({ guide }: { guide: Guide }) {
               Preview
             </span>
             <nav className="line">
+              <a
+                className="ac-link"
+                href={process.env.NODE_ENV === "development" ? "/agents" : "/agents.html"}
+              >
+                Agents
+              </a>
               <button
                 className="quiet"
                 aria-pressed={view === "pipeline"}

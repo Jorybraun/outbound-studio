@@ -6,6 +6,14 @@ Design a six-step outbound workflow on a visual canvas. Inspect each tool call, 
 
 **Contributing** Start with [the tickets](TICKETS.md) and [project rules](AGENTS.md). The proposed features are separate from current behavior.
 
+## Build an agent flow
+
+Open [Agents](http://127.0.0.1:4179/agents.html) in the independent preview below. Select the workflow title to create a blank flow, copy one, or return to earlier work. In **Add agent**, give the step a purpose, allow only the tools it needs, choose **Receives from**, and name its output. The next step gets that named answer. Dragging cards only changes the layout.
+
+Use **Test flow** to inspect the exact fields an enabled tool exposes for a fictional company. Write a sample output or choose **Fill from input** and pass it forward. Try **Active hold** to see the flow stop. This walkthrough has no live model. Agent notes accompany the template at manual review. They do not automatically change the text or authorize delivery.
+
+**File** downloads a `studio.outbound/v1` workflow. Each chain supports up to ten agents, a fixed eligibility check and a draft for human review. The [contract](app/agents/contract.ts) and [record checks](app/agents/records.ts) are shared with the [Eve operator](integrations/eve/README.md). The operator can also evaluate segment branches, which the linear editor refuses to flatten. Files transfer definitions only. Workflows and layouts stay in this browser, separately from pipeline charts, the local operator database and the original LangGraph app.
+
 ## Try the independent loop preview
 
 This preview uses four fictional openings in the browser. It does not need the Python worker, account exports, a model or a linter. After installing the Node dependencies and building the static UI, run `python3 -B preview_server.py` and open [Loops](http://127.0.0.1:4179/preview.html). The main editor also links to **Loop preview** in this branch.
