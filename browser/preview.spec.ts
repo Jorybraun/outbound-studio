@@ -652,7 +652,7 @@ test("the operator work log traces the rollback, preserves edits and rejects uns
   await expect(log).toContainText("3 of 6 today · 6 of 12 total");
   await expect(log).toContainText("2 planning sessions");
   await expect(
-    log.getByText("Completed research for 1 company", { exact: true }),
+    log.getByRole("listitem").filter({ hasText: /Completed research for 1 company$/ }),
   ).toHaveCount(2);
   await expect(research.locator("summary")).toContainText(
     "1 completed · 0 available",
