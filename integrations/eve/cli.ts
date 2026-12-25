@@ -7,6 +7,7 @@ import { design, executeFlow } from "./operator";
 import { demo, demoSpecialist } from "./demo";
 import { permission } from "./queue";
 import { registry } from "./discovery-host";
+import { recoveryDrill } from "./recovery-drill";
 import { discoveryDrill } from "./discovery-drill";
 import { tryMission } from "./mission-example";
 import {
@@ -23,6 +24,9 @@ import { start } from "../../app/agents/chain";
 
 const help = `Local Outbound Studio operator
 
+  recovery-report                      Reproduce, test and withdraw a response rule offline
+  stop-repair <case-id> --workspace ID Withdraw a correction and isolate its route
+  --allow-repair                       Allow paired tests under a separate mission budget
   try-mission <mission.json>           Rehearse a canvas mission offline and print a Work log report
   discovery-report                     Qualify fictional board data and print the aggregate report\n  drill                                Simulate two waves, a win and a late correction
   cycle <mission.json>                 Inspect a mission and check for work once
@@ -83,6 +87,7 @@ async function main() {
       workspace: { type: "string" },
       "review-code": { type: "boolean" },
       "allow-model": { type: "boolean" },
+      "allow-repair": { type: "boolean" },
       "allow-boards": { type: "string" },
       "allow-specialists": { type: "string" },
       help: { type: "boolean" },
@@ -95,6 +100,8 @@ async function main() {
     "drill-report": [0],
     "discovery-report": [0],
     "try-mission": [1],
+    "recovery-report": [0],
+    "stop-repair": [1],
     report: [0],
     cycle: [1],
     supervise: [1],
@@ -126,6 +133,30 @@ async function main() {
   )
     throw new UsageError(help);
   const host = ["cycle", "supervise"].includes(op);
+  if (
+    values["allow-repair"] &&
+    (!host ||
+      !values["allow-model"] ||
+      values["allow-specialists"] !== "mission")
+  )
+    throw new UsageError(
+      "Recovery requires cycle or supervise, --allow-model and --allow-specialists mission.",
+    );
+  if (op === "stop-repair") {
+    if (
+      Object.keys(values).length !== 1 ||
+      !values.workspace ||
+      values.workspace === "fixtures" ||
+      !/^[a-f0-9]{10}$/.test(file)
+    )
+      throw new UsageError("Supply a recovery case ID and --workspace.");
+    const book = new Book(workspace.parse(values.workspace));
+    try {
+      return print(book.recovery.stop(file, new Date().toISOString()));
+    } finally {
+      book.close();
+    }
+  }
   const readApproval = values["allow-boards"];
   if (
     readApproval !== undefined &&
@@ -189,11 +220,17 @@ async function main() {
       );
     return print(await tryMission(config));
   }
-  if (op === "drill" || op === "drill-report" || op === "discovery-report") {
+  if (
+    op === "drill" ||
+    op === "drill-report" ||
+    op === "discovery-report" ||
+    op === "recovery-report"
+  ) {
     if (Object.keys(values).length)
       throw new UsageError(
         "Drill uses an isolated fixture workspace. Omit flags.",
       );
+    if (op === "recovery-report") return print(await recoveryDrill());
     if (op === "discovery-report") return print(await discoveryDrill());
     const example = await drill();
     return print(op === "drill" ? example : example.activity);
@@ -212,6 +249,10 @@ async function main() {
       throw new UsageError(
         "External reads require the matching public board registry fingerprint.",
       );
+    if (values["allow-repair"] && !config.repairSessions)
+      throw new UsageError(
+        "Set a repair session budget before authorizing recovery.",
+      );
     const model = values["allow-model"] ? live(true) : undefined;
     if (model && model !== config.model)
       throw new UsageError("The provider must match the pinned mission model.");
@@ -224,7 +265,10 @@ async function main() {
       model: scope && scope !== "mission" ? undefined : model,
       reviewCode: values["review-code"],
       boards: readApproval ? { fingerprint: readApproval } : undefined,
-      specialists: model && scope ? { model, scope } : undefined,
+      specialists:
+        model && scope
+          ? { model, scope, repair: values["allow-repair"] }
+          : undefined,
     };
     try {
       if (op === "cycle") return print(await runFiles(book, file, options));

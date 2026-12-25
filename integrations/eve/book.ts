@@ -1,3 +1,4 @@
+import { RecoveryStore } from "./recovery-store";
 import { rowKey } from "./discovery";
 import { BoardStore } from "./board-store";
 import { ResearchStore } from "./queue-store";
@@ -41,6 +42,7 @@ const time = () => new Date().toISOString();
 export class ThinArm extends Error {}
 export class Book {
   private db: DatabaseSync;
+  readonly recovery: RecoveryStore;
   readonly research: ResearchStore;
   readonly boards: BoardStore;
   readonly workspace: string;
@@ -67,6 +69,9 @@ export class Book {
    CREATE TABLE IF NOT EXISTS log(seq INTEGER PRIMARY KEY,workspace TEXT,at TEXT,job TEXT,action TEXT,payload TEXT);
    CREATE TABLE IF NOT EXISTS lessons(workspace TEXT,campaign TEXT,result TEXT,PRIMARY KEY(workspace,campaign));
   `);
+    this.recovery = new RecoveryStore(this.db, this.workspace, (run) =>
+      this.transaction(run),
+    );
     this.boards = new BoardStore(this.db, this.workspace, (run) =>
       this.transaction(run),
     );
@@ -103,6 +108,13 @@ export class Book {
       .prepare("SELECT state FROM standing WHERE workspace=?")
       .get(this.workspace);
     return row?.state ? JSON.parse(String(row.state)) : null;
+  }
+  suspendWork(token: string, state: object) {
+    this.transaction(() => {
+      this.saveStanding(token, state);
+      this.research.interrupt();
+      this.recovery.interrupt(time());
+    });
   }
   saveStanding(token: string, state: object) {
     const result = this.db
@@ -160,10 +172,23 @@ export class Book {
       throw Error("Mission snapshot has changed.");
     return saved;
   }
+  private outcomeGuard(id: string, r: ReturnType<typeof evaluateOutcomes>) {
+    if (r.decision !== "pending" && this.recovery.affected(id))
+      return {
+        ...r,
+        decision: "inconclusive" as const,
+        reason:
+          "A specialist incident affected this round. Require a clean comparison.",
+      };
+    return r;
+  }
   outcome(id: string, at: string) {
-    return evaluateOutcomes(
-      { ...this.get(id).experiment, receipts: this.evidence(id) },
-      at,
+    return this.outcomeGuard(
+      id,
+      evaluateOutcomes(
+        { ...this.get(id).experiment, receipts: this.evidence(id) },
+        at,
+      ),
     );
   }
   // Export a consistent snapshot even when another process is reserving work.
@@ -427,9 +452,12 @@ export class Book {
       )
         throw Error("Mission outcomes require the active controller.");
       const observed = this.evidence(id);
-      const result = evaluateOutcomes(
-        { ...plan.experiment, receipts: [...observed, ...fresh] },
-        asOf,
+      const result = this.outcomeGuard(
+        id,
+        evaluateOutcomes(
+          { ...plan.experiment, receipts: [...observed, ...fresh] },
+          asOf,
+        ),
       );
       if (fresh.some((r) => Date.parse(r.at) > Date.parse(asOf)))
         throw Error("Cannot record a future observation.");
@@ -605,7 +633,7 @@ export class Book {
     const time = asOf?.getTime();
     const currentBoard =
       current?.discovery && present && !paused ? this.boards.rows() : null;
-    const retired = new Set<string>();
+    const retired = this.recovery.withdrawn(id);
     const renewed = normalized.rows.map((row) => {
       if (!present?.has(row.id)) return row;
       const updated = currentBoard?.get(row.id) ?? row;

@@ -155,16 +155,18 @@ function FlowFile({
   );
 }
 export default function Builder() {
-  const [log, openLog] = useState<"work-log" | "sources" | null>(null);
+  const [log, openLog] = useState<"work-log" | "sources" | "recovery" | null>(
+    null,
+  );
   useEffect(() => {
-    const sync = () =>
+    const sync = () => {
+      const tab = window.location.hash.slice(1);
       openLog(
-        window.location.hash === "#sources"
-          ? "sources"
-          : window.location.hash === "#work-log"
-            ? "work-log"
-            : null,
+        tab === "sources" || tab === "work-log" || tab === "recovery"
+          ? tab
+          : null,
       );
+    };
     sync();
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
@@ -527,9 +529,13 @@ export default function Builder() {
         <ActivityView
           graph={flow.graph}
           key={log}
-          sources={log === "sources"}
+          initial={log}
           close={() => {
-            if (["#work-log", "#sources"].includes(window.location.hash))
+            if (
+              ["#work-log", "#sources", "#recovery"].includes(
+                window.location.hash,
+              )
+            )
               history.replaceState(
                 null,
                 "",

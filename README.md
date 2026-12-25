@@ -22,6 +22,8 @@ Use **Test flow** to inspect the exact fields an enabled tool exposes for a fict
 
 In [Work log](http://127.0.0.1:4179/agents.html#work-log), compare two fictional rounds and inspect a rollback after a late opt-out. Open a local activity report to inspect a different snapshot. Contact records, raw prompts and drafts stay out of the report.
 
+Open the [recovery example](http://127.0.0.1:4179/agents.html#recovery) to see why 156 fictional companies are waiting on one step. Follow Eve’s two tests, the first corrected packets and their withdrawal when the fault returned. The [recovery guide](integrations/eve/README.md#automatic-specialist-recovery) explains the separate permission, limits and stop control.
+
 The [standing mission instructions](integrations/eve/README.md#run-a-standing-mission) cover local input files, outcome monitoring, planning limits, suppressed drafts, the offline drill and isolated source repairs. The supervisor runs only while explicitly started. Its default mode makes no paid model calls.
 
 Open **Agent research** in a round to see how many companies received completed research, how many results are still available and which cases need investigation. The [optional research queue](integrations/eve/README.md#run-assigned-research) runs assigned specialists under separate daily and lifetime session limits. Individual results stay in the operator’s private store. The example uses scripted responses on one company per round.

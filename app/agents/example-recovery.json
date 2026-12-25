@@ -1,0 +1,140 @@
+{
+  "format": "studio.activity/v1",
+  "mode": "example",
+  "checked": "2026-01-02T00:25:00.000Z",
+  "phase": "observing",
+  "baseline": "1fcb3fddd3",
+  "sessions": 1,
+  "recovery": {
+    "daily": 5,
+    "total": 10,
+    "used": 5,
+    "usedToday": 5,
+    "cases": [
+      {
+        "id": "d5e1dc31cb",
+        "at": "2026-01-02T00:20:00.000Z",
+        "state": "rolled back",
+        "round": 1,
+        "step": 2,
+        "cause": "long",
+        "rule": "brief",
+        "reason": "regression",
+        "reproduced": 2,
+        "passed": 2,
+        "successes": 2
+      }
+    ],
+    "events": [
+      {
+        "id": "d5e1dc31cb",
+        "at": "2026-01-02T00:00:00.000Z",
+        "state": "isolated"
+      },
+      {
+        "id": "d5e1dc31cb",
+        "at": "2026-01-02T00:05:00.000Z",
+        "state": "testing"
+      },
+      {
+        "id": "d5e1dc31cb",
+        "at": "2026-01-02T00:05:00.000Z",
+        "state": "trial"
+      },
+      {
+        "id": "d5e1dc31cb",
+        "at": "2026-01-02T00:10:00.000Z",
+        "state": "active"
+      },
+      {
+        "id": "d5e1dc31cb",
+        "at": "2026-01-02T00:20:00.000Z",
+        "state": "rolled back"
+      }
+    ]
+  },
+  "allowance": {
+    "daily": 18,
+    "total": 30,
+    "usedToday": 12,
+    "used": 12
+  },
+  "rounds": [
+    {
+      "started": "2026-01-02T00:00:00.000Z",
+      "closes": "2026-01-09T00:00:00.000Z",
+      "a": "1fcb3fddd3",
+      "b": "6f3b4b30c2",
+      "A": {
+        "assigned": 68,
+        "contacted": 0,
+        "qualified": 0,
+        "optOuts": 0,
+        "wrongTeam": 0,
+        "hardBounces": 0,
+        "contaminated": 0
+      },
+      "B": {
+        "assigned": 92,
+        "contacted": 0,
+        "qualified": 0,
+        "optOuts": 0,
+        "wrongTeam": 0,
+        "hardBounces": 0,
+        "contaminated": 0
+      },
+      "selection": "none",
+      "decision": "pending",
+      "holds": {
+        "hold": 0,
+        "policy": 0,
+        "conflict": 0,
+        "copy": 0
+      },
+      "intake": {
+        "companies": 160,
+        "held": 0,
+        "research": 0,
+        "excluded": 0,
+        "review": 160
+      },
+      "research": {
+        "completed": 2,
+        "available": 0,
+        "failed": 2,
+        "interrupted": 0,
+        "running": 0,
+        "pending": 0,
+        "isolated": 156,
+        "sessions": 12
+      },
+      "available": 157
+    }
+  ],
+  "work": [
+    {
+      "at": "2026-01-02T00:20:00.000Z",
+      "action": "research failed",
+      "count": 2
+    },
+    {
+      "at": "2026-01-02T00:15:00.000Z",
+      "action": "research completed",
+      "count": 2
+    },
+    {
+      "at": "2026-01-02T00:05:00.000Z",
+      "action": "check",
+      "phase": "observing"
+    },
+    {
+      "at": "2026-01-02T00:00:00.000Z",
+      "action": "experiment",
+      "count": 160
+    },
+    {
+      "at": "2026-01-02T00:00:00.000Z",
+      "action": "day"
+    }
+  ]
+}

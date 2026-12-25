@@ -1,3 +1,4 @@
+import type { Rule, Fault } from "../../app/agents/recovery";
 import type { EveLanguageModel } from "eve";
 import { createAgent } from "eve/experimental/agent";
 import { calls } from "eve/events";
@@ -16,7 +17,7 @@ import {
   type Cohort,
   type Graph,
 } from "./graph";
-import { runSpecialist } from "./specialist";
+import { bindSpecialist, runSpecialist } from "./specialist";
 import { runBounded, closeBounded } from "./queue-runtime";
 
 export type Model = string | EveLanguageModel;
@@ -255,7 +256,13 @@ export async function executeFlow(
   source: Cohort,
   companyId: string,
   model: Model,
-  dispatch?: { check: () => void; job: string; signal: AbortSignal },
+  dispatch?: {
+    check: () => void;
+    job: string;
+    signal: AbortSignal;
+    rules?: Map<string, Rule>;
+    failed?: (step: string, cause: Fault) => void;
+  },
 ) {
   const { graph, nodes, revision } = compile(input);
   const cohort = cohortSchema.parse(source);
@@ -318,13 +325,21 @@ export async function executeFlow(
     dispatch?.check();
     const fresh = check();
     if (fresh.status !== "review") return record(fresh);
-    const spec = typeof model === "string" ? { ...agent, model } : agent;
+    const spec = bindSpecialist(agent, model);
     const note = await runSpecialist(spec, company, prior, {
       model,
       signal: dispatch?.signal,
-      onEvent: ({ action, tool }) => {
+      rule: dispatch?.rules?.get(agent.id),
+      onEvent: ({ action, tool, cause }) => {
+        if (action === "failed" && cause) dispatch?.failed?.(agent.id, cause);
         if (action !== "failed") dispatch?.check();
-        book.note(job, "agent " + action, { step: agent.id, tool, revision });
+        book.note(job, "agent " + action, {
+          step: agent.id,
+          tool,
+          revision,
+          cause,
+          rule: dispatch?.rules?.get(agent.id),
+        });
       },
     });
     notes.push({ step: agent.id, ...note });

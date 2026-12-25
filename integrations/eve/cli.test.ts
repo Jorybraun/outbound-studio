@@ -65,6 +65,11 @@ test("CLI moves a saved flow through offline Eve, static review and restart with
     () => run("cycle", "mission.json", "--allow-boards", "all"),
     /Use a registry fingerprint/,
   );
+  assert.throws(
+    () => run("cycle", "mission.json", "--allow-repair"),
+    /Recovery requires/,
+  );
+  assert.throws(() => run("recovery-report", "--allow-model"), /Omit flags/);
   const result = run("demo");
   assert.equal(result.execution.decision.status, "review");
   assert.equal(result.execution.notes.length, 3);

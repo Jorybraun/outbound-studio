@@ -217,3 +217,18 @@ Every change starts with a ticket. A proposal records an idea and its acceptance
 
 - Accept the operator's limited rehearsal report in Work log. Show the actual number of specialist sessions and state that inputs, model responses and results are fictional. Reject incompatible counts. Show tool IDs in step order and match names and outputs from the exact local canvas revision. Keep existing demonstrations, local snapshots and the editor intact.
 - Verify that a browser-exported mission passes through Eve and back to Work log. Retain no private data in the report.
+
+## OS-028 · Isolate a failing specialist and test a reversible correction
+
+**Selected.** Owner — Studio operator. Write paths TICKETS.md, docs/operator-goal.md, integrations/eve/{README.md,book.ts,operator.ts,specialist.ts,queue.ts,queue-store.ts,cli.ts,cli.test.ts,mission.ts,mission-report.ts,recovery*.ts}, app/agents/{activity.ts,recovery.ts} and ignored evidence/. Stay local on prototype/loop-preview.
+
+- Capture a typed failure and exact route without storing private model output in the log. Isolate the affected specialist across matching routes. Leave unaffected routes working. Preserve prior holds, immutable assignments, tools, approval, provider and daily/lifetime limits. Never replay a failed or interrupted company.
+- Only when the operator explicitly grants maintenance to an unpinned mission with a separate allowance, let Eve inspect the redacted failure, scoped lessons and response requirements. It can select a stricter response rule within a bounded vocabulary. Reproduce the defect on two synthetic examples. Require both corrections to pass an independent check. Only then try the change on a new company, remember successes and roll back a regression. Keep permission and runtime failures isolated for investigation. Don't promote a business winner from a round affected by an intervention.
+- Persist cases, test evidence, separate reservations, versioned corrections and reversals. Reject stale or concurrent changes, missed leases and wrong permissions. Expose private diagnostics and an operator control to stop a repair. Exercise the actual embedded Eve runtime with controlled responses. No actual lead acquisition, paid sessions, external actions, deployment or persistent service activation.
+
+## OS-029 · Show automatic recovery in the existing work log
+
+**Selected.** Owner — Studio editor and operator. Write paths TICKETS.md, README.md, app/agents/{activity.ts,recovery.ts,recovery-view.tsx,activity-view.tsx,activity.css,page.tsx,example-recovery.json}, browser/preview.spec.ts, integrations/eve/{recovery*.ts,mission-report.ts,cli.ts,README.md} and ignored evidence/.
+
+- Explain which step failed, how Eve checked the change, how many new records it helped, whether it was withdrawn and what needs human attention. Show the separate allowance. Keep details aggregated and preserve unsaved editor changes. Distinguish a fictional simulation from a local report.
+- Verify the full sequence with a new offline drill. Match the included example to actual output, reject impossible reports, check desktop and phone layouts and exercise UI import with a fresh report. No browser actions may start workers or model calls.

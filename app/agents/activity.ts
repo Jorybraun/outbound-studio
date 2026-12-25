@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { recoverySchema } from "./recovery";
 import { toolIds } from "./contract";
 export const actions = {
   checking:
@@ -118,6 +119,7 @@ const research = z
     interrupted: n,
     running: n,
     pending: n,
+    isolated: n.optional(),
     sessions: n,
   })
   .refine(
@@ -150,7 +152,8 @@ const round = z
             t.research.failed +
             t.research.interrupted +
             t.research.running +
-            t.research.pending <=
+            t.research.pending +
+            (t.research.isolated ?? 0) <=
             t.intake.review)) &&
       Object.values(t.holds).reduce((sum, x) => sum + x, 0) === t.intake.held,
   );
@@ -179,6 +182,7 @@ export const activitySchema = z
     phase,
     baseline: revision,
     sessions: n,
+    recovery: recoverySchema.optional(),
     discovery: discoverySummary.optional(),
     allowance: allowance.optional(),
     rounds: z.array(round).max(100),
@@ -218,6 +222,32 @@ export const activitySchema = z
       : v.rounds.every((r) => !r.research),
   )
   .refine((v) => {
+    if (
+      v.rounds.some(
+        (t) =>
+          (t.research?.isolated !== undefined) !== !!v.recovery ||
+          (t.research?.isolated ?? 0) > t.available,
+      )
+    )
+      return false;
+    if (
+      v.recovery &&
+      (v.mode === "rehearsal" ||
+        !v.allowance ||
+        v.recovery.cases.some((c) => {
+          const t = v.rounds[c.round - 1];
+          return (
+            !t?.research ||
+            t.selection !== "none" ||
+            !["pending", "inconclusive"].includes(t.decision) ||
+            c.successes > t.research.completed ||
+            (["rolled back", "stopped"].includes(c.state) &&
+              c.successes > t.research.completed - t.research.available) ||
+            !t.research.failed
+          );
+        }))
+    )
+      return false;
     if (v.mode !== "rehearsal") return !v.rehearsal;
     const t = v.rounds[0];
     const r = t?.research;

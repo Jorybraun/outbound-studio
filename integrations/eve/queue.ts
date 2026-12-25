@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { targets } from "./recovery-store";
+import { testRepair } from "./recovery-probe";
+import type { Fault } from "../../app/agents/recovery";
 import { randomUUID } from "node:crypto";
 import { toolIds } from "../../app/agents/contract";
 import type { Book } from "./book";
@@ -11,7 +14,7 @@ export const permission = z.union([
   z.literal("mission"),
   z.string().regex(/^[a-f0-9]{64}$/),
 ]);
-export type Permission = { scope: string; model: Model };
+export type Permission = { scope: string; model: Model; repair?: boolean };
 export type Context = {
   config: Mission;
   inputs: string;
@@ -137,6 +140,9 @@ function activeRound(book: Book, context: Context) {
     return {
       arm,
       selected,
+      path: config.repairSessions
+        ? targets(configKey, campaign, state!.trials.length, agents)
+        : [],
       source,
       current,
       agents,
@@ -155,6 +161,9 @@ function activeRound(book: Book, context: Context) {
 // This local read never invokes a provider. Missing, stale and blocked rows
 // cannot be opened by guessing a company ID or using an old campaign.
 export function packets(book: Book, context: Context, company?: string) {
+  return book.readSnapshot(() => packetSnapshot(book, context, company));
+}
+function packetSnapshot(book: Book, context: Context, company?: string) {
   const round = activeRound(book, context);
   if (!round) return { state: "unavailable" };
   const completed = round.visible.filter(
@@ -216,11 +225,22 @@ export async function dispatchOne(
   if (!round || (scope !== "mission" && scope !== round.campaign))
     return { state: "unavailable", more: false };
 
-  let limited: "mission limit" | "daily limit" | undefined;
+  let limited: "mission limit" | "daily limit" | "isolated" | undefined;
+  const maintenance = !!config.repairSessions && !config.workflow;
+  const granted = maintenance && scope === "mission" && grant.repair === true;
+  const waiting = new Set<string>();
   const usage = book.research.usage(day(context.clock()));
   for (const row of round.visible) {
     if (round.progress.has(row.companyId)) continue;
-    const { selected, source, current, work, expires } = round.route(row);
+    const {
+      selected,
+      source,
+      current: fresh,
+      work,
+      expires,
+      agents,
+      path,
+    } = round.route(row);
     if (!work.sessions || expires <= context.clock().getTime()) continue;
     if (work.sessions + usage.used > budget.total) {
       limited ??= "mission limit";
@@ -230,8 +250,34 @@ export async function dispatchOne(
       limited = "daily limit";
       continue;
     }
+    if (path.some((t) => waiting.has(t.key))) continue;
+    const route = maintenance ? book.recovery.route(path) : undefined;
+    if (route?.blocked || (route?.rules.size && !granted)) {
+      limited ??= "isolated";
+      if (granted && route?.pending) {
+        const result = await testRepair(
+          book,
+          context,
+          route.pending,
+          agents,
+          model,
+          fresh,
+        );
+        if (result) return { state: "repair " + result, more: true };
+      }
+      const key = route?.blocked ?? route?.restricted;
+      if (key) waiting.add(key);
+      continue;
+    }
+    const current = () => fresh() && (!route || route.current());
     const date = day(context.clock());
-    const claim = book.research.reserve(work, date, budget, current);
+    const claim = book.research.reserve(
+      work,
+      date,
+      budget,
+      current,
+      route?.bind,
+    );
     if (typeof claim === "string")
       return { state: claim, more: claim === "busy" || claim === "changed" };
 
@@ -261,6 +307,7 @@ export async function dispatchOne(
       }
     }, 1500);
     let result: object | null = null;
+    let failure: { step: string; cause: Fault } | undefined;
     try {
       check();
       const run = await executeFlow(
@@ -269,7 +316,15 @@ export async function dispatchOne(
         source,
         work.company,
         model,
-        { check, job, signal },
+        {
+          check,
+          job,
+          signal,
+          rules: route?.rules,
+          failed: (step, cause) => {
+            failure = { step, cause };
+          },
+        },
       );
       if (
         run.decision.status === "review" &&
@@ -288,7 +343,9 @@ export async function dispatchOne(
     } finally {
       clearInterval(guard);
     }
-    const outcome = book.research.settle(claim, result, valid);
+    const outcome = book.research.settle(claim, result, valid, (state) =>
+      route?.finish(state, context.clock().toISOString(), failure),
+    );
     book.note(job, "research " + outcome, {
       at: context.clock().toISOString(),
       campaign: work.campaign,

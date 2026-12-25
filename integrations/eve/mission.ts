@@ -2,6 +2,7 @@ import { z } from "zod";
 import { discoverySummary } from "../../app/agents/activity";
 import { discoverySchema, rowKey, evidenceSchema } from "./discovery";
 import { compileSource } from "./discovery-host";
+import { requirements } from "./recovery-store";
 import { limits } from "./queue-store";
 import { chain, start } from "../../app/agents/chain";
 import { graphSchema, toolIds } from "../../app/agents/contract";
@@ -20,6 +21,7 @@ export const missionSchema = z
     workflow: graphSchema.optional(),
     objective: z.string().trim().min(5).max(2400),
     days: z.int().min(1).max(365),
+    repairSessions: limits.optional(),
     specialistSessions: limits.optional(),
     maxPlanningSessions: z.int().min(1).max(100),
     maxAgeHours: z.int().min(1).max(8760),
@@ -30,6 +32,16 @@ export const missionSchema = z
       .max(100),
   })
   .superRefine((c, ctx) => {
+    if (
+      c.repairSessions &&
+      (c.workflow || !c.specialistSessions || c.repairSessions.daily < 5)
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["repairSessions"],
+        message:
+          "Use a delegated specialist queue, at least five test sessions and no fixed workflow.",
+      });
     if (!c.workflow) return;
     const invalid = (message: string) =>
       ctx.addIssue({ code: "custom", path: ["workflow"], message });
@@ -65,6 +77,7 @@ const trial = z.strictObject({
   selected: z.enum(["A", "B"]).optional(),
 });
 export const stateSchema = z.strictObject({
+  repairSessions: limits.optional(),
   discovery: discoverySummary.optional(),
   maxAgeHours: z.int().positive().optional(),
   specialistSessions: limits.optional(),
@@ -125,6 +138,7 @@ function initial(c: Mission): State {
   return {
     config: digest(c),
     specialistSessions: c.specialistSessions,
+    repairSessions: c.repairSessions,
     version: 1,
     trials: [],
     sessions: 0,
@@ -213,8 +227,19 @@ export function status(book: Book, now = new Date()) {
         (Math.floor(Date.parse(s.lastCheck) / hour) + 1) * hour,
       ).toISOString()
     : null;
+  const recovery = s.repairSessions
+    ? book.recovery.summary(s.repairSessions, at)
+    : undefined;
   return {
+    ...(recovery ? { recovery, requirements } : {}),
     priorities: [
+      ...(recovery?.cases.some(
+        (c) =>
+          ["isolated", "blocked", "rolled back", "stopped"].includes(c.state) &&
+          c.round === s.trials.length,
+      )
+        ? ["Inspect isolated steps before scheduling dependent work."]
+        : []),
       s.next,
       "Recheck source permissions, freshness and new holds.",
       "Review outcome attribution and campaign coverage.",
@@ -233,14 +258,13 @@ export function pauseMission(book: Book, pause: boolean) {
   if (!token) throw Error("Controller is active.");
   try {
     const state = stateSchema.parse(book.standing());
-    book.research.interrupt();
     state.paused = pause;
     state.phase = pause ? "paused" : "resuming";
     state.next = pause
       ? "Automation suspended by operator. Existing holds remain in force."
       : "Recheck all evidence before continuing.";
     state.lastDigest = null;
-    book.saveStanding(token, state);
+    book.suspendWork(token, state);
     book.note("mission", pause ? "mission paused" : "mission resumed", {
       next: state.next,
     });
@@ -255,8 +279,7 @@ export function suspendOnFault(book: Book) {
   try {
     const s = stateSchema.safeParse(book.standing());
     if (!s.success) return;
-    book.research.interrupt();
-    book.saveStanding(token, {
+    book.suspendWork(token, {
       ...s.data,
       phase: "controller blocked",
       lastDigest: null,
@@ -294,6 +317,7 @@ export async function cycleMission(
     if (s.config !== digest(c))
       throw Error("Configuration differs from the saved mission.");
     if (s.lastCheck && at < s.lastCheck) throw Error("Clock moved backwards.");
+    if (c.repairSessions) book.recovery.reconcile(at);
     const previous = s.lastCheck;
     const missed = previous
       ? Math.floor(now.getTime() / hour) -
@@ -658,6 +682,14 @@ export async function cycleMission(
         lessons: learned.slice(-12),
         context: {
           rules: contextRules,
+          ...(c.repairSessions
+            ? {
+                requirements,
+                incidents: book.recovery
+                  .summary(c.repairSessions, at)
+                  .cases.slice(0, 10),
+              }
+            : {}),
           grants: c.tools,
           specialistSessions: c.specialistSessions,
           reserved: c.specialistSessions

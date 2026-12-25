@@ -84,6 +84,7 @@ export class ResearchStore {
     day: string,
     budget: Limits,
     current: () => boolean,
+    bind?: (claim: Claim) => void,
   ): Claim | Refused {
     return this.atomic(() => {
       this.db
@@ -117,7 +118,9 @@ export class ResearchStore {
           token,
           Date.now() + 600000,
         );
-      return { ...work, day, token };
+      const claim = { ...work, day, token };
+      bind?.(claim);
+      return claim;
     });
   }
 
@@ -141,7 +144,12 @@ export class ResearchStore {
 
   // A lost lease, pause, changed feed or late receipt can only discard work.
   // An ambiguous provider call is never retried just because a clock expired.
-  settle(claim: Claim, result: object | null, current: () => boolean): Outcome {
+  settle(
+    claim: Claim,
+    result: object | null,
+    current: () => boolean,
+    after?: (state: Outcome) => void,
+  ): Outcome {
     return this.atomic(() => {
       const state =
         !this.active(claim) || !current()
@@ -161,7 +169,9 @@ export class ResearchStore {
           claim.token,
           Date.now(),
         );
-      return saved.changes ? state : "interrupted";
+      const outcome = saved.changes ? state : "interrupted";
+      after?.(outcome);
+      return outcome;
     });
   }
 

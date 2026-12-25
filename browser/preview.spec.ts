@@ -1157,3 +1157,96 @@ test("the source example opens the offline Eve drill and preserves the editor", 
   );
   await button(page, "Discard").click();
 });
+
+test("trace a rolled-back recovery, reject invalid checks and preserve an unsaved agent", async ({
+  page,
+}) => {
+  await page.goto("/agents.html#recovery");
+  const log = page.getByRole("dialog", { name: "Operator work log" });
+  const recovery = log.getByRole("region", { name: "Agent recovery" });
+  const timeline = recovery.getByRole("list", { name: "Recovery timeline" });
+  const actions = recovery.locator(".wa-recovery-next");
+  async function verifyRecovery() {
+    await expect(recovery.locator("summary")).toContainText("Round 1 · Step 2");
+    await expect(recovery).toContainText("exceeded 2,000 characters");
+    await expect(recovery).toContainText("shorter response");
+    await expect(recovery).toContainText("156 companies are waiting");
+    await expect(actions).toContainText(/Case [a-f0-9]{10}/);
+    await expect(recovery).toContainText("5 of 5 today · 5 of 10 total");
+    await expect(recovery.locator("dd")).toHaveText(["2 of 2", "2 of 2", "2"]);
+    await expect(timeline.getByRole("listitem")).toContainText([
+      "Isolated",
+      "Testing",
+      "Trial",
+      "Active",
+      "Rolled back",
+    ]);
+    await expect(timeline.locator("time")).toHaveCount(5);
+    await expect(actions).toContainText("2 packets withdrawn");
+    await expect(actions).toContainText("review its instructions");
+    await expect(log.locator(".wa-conclusion")).toContainText(
+      "cannot be promoted",
+    );
+    await expect(log).not.toContainText("Better measured outcome");
+    await expect(log).toContainText("Specialist sessions reserved");
+    for (const selector of [".wa-scroller", "footer"]) {
+      expect(
+        await log
+          .locator(selector)
+          .evaluate((d) => d.scrollWidth <= d.clientWidth),
+      ).toBe(true);
+    }
+  }
+  await expect(log).toContainText("Offline example");
+  await expect(log).toContainText("Eve rolled back a change to step 2");
+  await verifyRecovery();
+  await page.screenshot({ path: "evidence/recovery.png" });
+  await button(page, "Source example").click();
+  await expect(recovery).toHaveCount(0);
+  await button(page, "Close work log").click();
+  await expect(page).toHaveURL(/agents\.html$/);
+  await page.getByLabel("Agent name").fill("Unsaved recovery check");
+  await button(page, "Work log").click();
+  await expect(recovery).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button(page, "Recovery example").click();
+  await expect(page).toHaveURL(/#recovery$/);
+  await verifyRecovery();
+  await expect(actions).toBeInViewport();
+  await page.screenshot({ path: "evidence/recovery-phone.png" });
+
+  const file =
+    process.env.STUDIO_TEST_RECOVERY === "1"
+      ? "evidence/recovery-report.json"
+      : "app/agents/example-recovery.json";
+  const snapshot = JSON.parse(readFileSync(file, "utf8"));
+  async function load(report: unknown) {
+    await page.getByLabel("Open activity report").setInputFiles({
+      name: "recovery.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(report)),
+    });
+  }
+  await load(snapshot);
+  await expect(button(page, "Show example")).toBeVisible();
+  await expect(log).toContainText(
+    snapshot.mode === "example" ? "Offline example" : "Local snapshot",
+  );
+  await verifyRecovery();
+  await load({ ...snapshot, mode: "local" });
+  await expect(log).toContainText("Local snapshot");
+  await expect(log).not.toContainText("This fictional run");
+  const invalid = structuredClone(snapshot);
+  invalid.recovery.cases[0].passed = 3;
+  await load(invalid);
+  await expect(log.getByRole("alert")).toContainText("unchanged");
+  await expect(log).toContainText("Local snapshot");
+  await verifyRecovery();
+  await button(page, "Show example").click();
+  await expect(recovery).toHaveCount(0);
+  await button(page, "Close work log").click();
+  await expect(page.getByLabel("Agent name")).toHaveValue(
+    "Unsaved recovery check",
+  );
+  await button(page, "Discard").click();
+});

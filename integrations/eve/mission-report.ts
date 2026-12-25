@@ -1,6 +1,7 @@
 import { activitySchema, type Activity } from "../../app/agents/activity";
 import { Book } from "./book";
 import { status } from "./mission";
+import { targets } from "./recovery-store";
 
 const compact = (id: string) => id.slice(0, 10);
 function counts({
@@ -106,6 +107,7 @@ function snapshot(book: Book, mode: Activity["mode"]) {
       running: 0,
       sessions: 0,
       pending: 0,
+      ...(state.recovery ? { isolated: 0 } : {}),
       available: 0,
     };
     for (const job of progress.values()) {
@@ -114,16 +116,33 @@ function snapshot(book: Book, mode: Activity["mode"]) {
     }
     const specialists = [plan.baseline, plan.candidate].map(
       (g) =>
-        new Set(g.nodes.filter((n) => n.kind === "agent").map((n) => n.id)),
+        new Map(
+          g.nodes.filter((n) => n.kind === "agent").map((n) => [n.id, n]),
+        ),
     );
+    // Many companies share a branch. Inspect each unique path only once.
+    const blocked = new Map<string, boolean>();
     for (const row of visible) {
       const job = progress.get(row.companyId);
       if (job?.state === "completed") research.available++;
-      if (
-        !job &&
-        row.path.some((n) => specialists[row.arm === "A" ? 0 : 1].has(n))
-      )
-        research.pending++;
+      if (job) continue;
+      const byId = specialists[row.arm === "A" ? 0 : 1];
+      const path = row.path.flatMap((id) => byId.get(id) ?? []);
+      if (!path.length) continue;
+      const key = JSON.stringify([row.arm, row.path]);
+      if (research.isolated !== undefined) {
+        if (!blocked.has(key)) {
+          const route = book.recovery.route(
+            targets(state.config, plan.id, i + 1, path),
+          );
+          blocked.set(key, !!route.blocked);
+        }
+        if (blocked.get(key)) {
+          research.isolated++;
+          continue;
+        }
+      }
+      research.pending++;
     }
     return {
       started: plan.experiment.startedAt,
@@ -153,6 +172,7 @@ function snapshot(book: Book, mode: Activity["mode"]) {
     baseline: compact(state.baseline),
     sessions: state.sessions,
     ...(state.discovery ? { discovery: state.discovery } : {}),
+    ...(state.recovery ? { recovery: state.recovery } : {}),
     ...(state.specialistSessions
       ? { allowance: { ...state.specialistSessions, used, usedToday } }
       : {}),
