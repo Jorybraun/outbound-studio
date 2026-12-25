@@ -12,7 +12,9 @@ Open [Agents](http://127.0.0.1:4179/agents.html) in the independent preview belo
 
 Use **Test flow** to inspect the exact fields an enabled tool exposes for a fictional company. Write a sample output or choose **Fill from input** and pass it forward. Try **Active hold** to see the flow stop. This walkthrough has no live model. Agent notes accompany the template at manual review. They do not automatically change the text or authorize delivery.
 
-**File** downloads a `studio.outbound/v1` workflow. Each chain supports up to ten agents, a fixed eligibility check and a draft for human review. The [contract](app/agents/contract.ts) and [record checks](app/agents/records.ts) are shared with the [Eve operator](integrations/eve/README.md). The operator can also evaluate segment branches, which the linear editor refuses to flatten. Files transfer definitions only. Workflows and layouts stay in this browser, separately from pipeline charts, the local operator database and the original LangGraph app.
+**File → Eve mission** saves an objective and the complete chain in a local mission file. The [offline rehearsal](integrations/eve/README.md#use-the-canvas-workflow-for-a-mission) compares two drafts and exercises the exact agents using scripted responses. Use **Work log → Open report** to see their tools and handoffs. The operator can also use this workflow in a standing experiment. Eve can change the draft while the agent definitions remain fixed.
+
+**File → Workflow JSON → Download workflow** downloads a `studio.outbound/v1` workflow. Each chain supports up to ten agents, a fixed eligibility check and a draft for human review. The [contract](app/agents/contract.ts) and [record checks](app/agents/records.ts) are shared with the [Eve operator](integrations/eve/README.md). The operator can also evaluate segment branches, which the linear editor refuses to flatten. Files transfer definitions only. Workflows and layouts stay in this browser, separately from pipeline charts, the local operator database and the original LangGraph app.
 
 ## Inspect Eve’s work
 

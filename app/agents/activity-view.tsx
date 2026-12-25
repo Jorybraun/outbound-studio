@@ -8,6 +8,8 @@ import {
 } from "./activity";
 import { hiring } from "../preview/pipeline/sources";
 import example from "./example-activity.json";
+import { Rehearsal } from "./rehearsal";
+import type { Graph } from "./contract";
 import boardExample from "./example-boards.json";
 const boardDemo = activitySchema.parse(boardExample);
 
@@ -259,14 +261,16 @@ function Priorities({ report }: { report: Activity }) {
   const { allowance: budget } = report;
   const ready = report.rounds.at(-1)?.research?.available ?? 0;
   const priority =
-    report.phase === "lesson revoked"
-      ? "Review the corrected outcome before using the previous winner. Keep dependent drafts on hold."
-      : ready
-        ? "Review " +
-          num(ready) +
-          (ready === 1 ? " research packet." : " research packets.") +
-          " Check the evidence against the exact draft."
-        : "Recheck permissions, evidence dates and holds. Verify contact coverage and outcome attribution.";
+    report.mode === "rehearsal"
+      ? "Check the steps and tool access in Test flow before you use this workflow. This rehearsal did not measure buyer responses."
+      : report.phase === "lesson revoked"
+        ? "Review the corrected outcome before using the previous winner. Keep dependent drafts on hold."
+        : ready
+          ? "Review " +
+            num(ready) +
+            (ready === 1 ? " research packet." : " research packets.") +
+            " Check the evidence against the exact draft."
+          : "Recheck permissions, evidence dates and holds. Verify contact coverage and outcome attribution.";
   const investigate = report.rounds.reduce(
     (sum, round) =>
       sum + (round.research?.failed ?? 0) + (round.research?.interrupted ?? 0),
@@ -274,7 +278,9 @@ function Priorities({ report }: { report: Activity }) {
   );
   return (
     <div className="wa-priorities">
-      <h4>Today’s priorities</h4>
+      <h4>
+        {report.mode === "rehearsal" ? "What to check" : "Today’s priorities"}
+      </h4>
       {investigate > 0 && (
         <p>
           <b>
@@ -298,7 +304,9 @@ function Priorities({ report }: { report: Activity }) {
             </b>{" "}
             total
           </p>
-          {budget.used === budget.total ? (
+          {report.mode === "rehearsal" ? (
+            <small>No paid calls.</small>
+          ) : budget.used === budget.total ? (
             <small>
               {budget.total
                 ? "Total allowance reached."
@@ -433,9 +441,11 @@ function Experiment({
   );
 }
 export function ActivityView({
+  graph,
   close,
   sources = false,
 }: {
+  graph: Graph;
   close: () => void;
   sources?: boolean;
 }) {
@@ -446,7 +456,8 @@ export function ActivityView({
   useEffect(() => {
     ref.current?.showModal();
   }, []);
-  const sample = report.mode === "example",
+  const sample = report === demo || report === boardDemo,
+    rehearsal = report.mode === "rehearsal",
     revoked = report.phase === "lesson revoked";
   const trial = report.rounds[selected];
   const hour = 3_600_000;
@@ -465,7 +476,7 @@ export function ActivityView({
     try {
       if (file.size > 250000) throw Error();
       const parsed = activitySchema.parse(JSON.parse(await file.text()));
-      replace({ ...parsed, mode: "local" });
+      replace(parsed);
     } catch {
       warn("Choose a Studio activity report. The current view is unchanged.");
     }
@@ -481,7 +492,11 @@ export function ActivityView({
         <History size={17} />
         <strong>Work log</strong>
         <span className="wa-badge">
-          {sample ? "Offline example" : "Local snapshot"}
+          {rehearsal
+            ? "Offline rehearsal"
+            : report.mode === "example"
+              ? "Offline example"
+              : "Local snapshot"}
         </span>
         <button
           className="quiet push"
@@ -495,30 +510,46 @@ export function ActivityView({
         <article>
           <div className="wa-checks">
             <small>Last check · {date(report.checked)} UTC</small>
-            <small>Next check if running · {date(nextCheck)} UTC</small>
+            {rehearsal ? (
+              <small>Finished · No follow-up scheduled</small>
+            ) : (
+              <small>Next check if running · {date(nextCheck)} UTC</small>
+            )}
           </div>
           <h2>
-            {sample && revoked
-              ? "A late opt-out put the next round on hold"
-              : sample && report.discovery
-                ? num(report.discovery.eligible) +
-                  " companies qualify for review"
-                : revoked
-                  ? "An earlier result changed"
-                  : report.phase}
+            {rehearsal
+              ? "Your workflow reached manual review"
+              : sample && revoked
+                ? "A late opt-out put the next round on hold"
+                : sample && report.discovery
+                  ? num(report.discovery.eligible) +
+                    " companies qualify for review"
+                  : revoked
+                    ? "An earlier result changed"
+                    : report.phase}
           </h2>
           <p>
-            {sample && revoked
-              ? "B produced more qualified replies. A later opt-out raised its opt-out rate above A’s, so Eve restored the original baseline and withheld the " +
-                num(report.rounds[1].intake.review) +
-                " drafts in round 2."
-              : sample && report.discovery
-                ? "From " +
-                  num(report.discovery.postings) +
-                  " fictional job postings, " +
-                  num(report.discovery.matched) +
-                  " companies matched the role criteria. One eligible company went through all three agents. Nothing was sent."
-                : actions[report.phase]}
+            {rehearsal
+              ? num(trial.research!.sessions) +
+                (trial.research!.sessions === 1
+                  ? " agent ran"
+                  : " agents ran") +
+                " on one fictional company using scripted responses. The two draft versions were compared on " +
+                num(trial.intake.review) +
+                " eligible companies. Nothing was sent."
+              : sample && revoked
+                ? "B produced more qualified replies. A later opt-out raised its opt-out rate above A’s, so Eve restored the original baseline and withheld the " +
+                  num(report.rounds[1].intake.review) +
+                  " drafts in round 2."
+                : sample && report.discovery
+                  ? "From " +
+                    num(report.discovery.postings) +
+                    " fictional job postings, " +
+                    num(report.discovery.matched) +
+                    " companies matched the role criteria. One eligible company went through all three agents. Nothing was sent."
+                  : report.mode === "example"
+                    ? "This imported example uses fictional companies and outcomes. No live follow-up is scheduled."
+                    : actions[report.phase]}
           </p>
         </article>
         <div className="wa-columns">
@@ -526,7 +557,7 @@ export function ActivityView({
             {report.discovery && (
               <Discovery data={report.discovery} expanded={sample || !trial} />
             )}
-            {trial && (
+            {trial && !rehearsal && (
               <div className="wa-picks line">
                 {report.rounds.map((t, i) => (
                   <button
@@ -540,7 +571,13 @@ export function ActivityView({
                 ))}
               </div>
             )}
-            {trial ? (
+            {rehearsal ? (
+              <Rehearsal
+                graph={graph}
+                report={report}
+                key={report.rehearsal!.revision}
+              />
+            ) : trial ? (
               <Experiment
                 trial={trial}
                 sample={sample}
@@ -557,7 +594,11 @@ export function ActivityView({
               {report.work.map((ev, i) => (
                 <li key={i}>
                   <small>{date(ev.at)} UTC</small>
-                  {message(ev, sample)}
+                  {rehearsal &&
+                  ev.action === "check" &&
+                  ev.phase === "observing"
+                    ? "Compared two drafts"
+                    : message(ev, report.mode === "example")}
                 </li>
               ))}
             </ol>
@@ -601,7 +642,11 @@ export function ActivityView({
             </button>
           )}
           <small className="push">
-            {sample ? "Fictional outcomes · " : ""}
+            {rehearsal
+              ? "Fictional inputs · "
+              : report.mode === "example"
+                ? "Fictional outcomes · "
+                : ""}
             {report.sessions} planning{" "}
             {report.sessions === 1 ? "session" : "sessions"}
           </small>

@@ -29,6 +29,7 @@ import { AgentForm, FixedStep } from "./inspector";
 import { useSample } from "./sample";
 import { initial, restore, Workflows, type Library } from "./library";
 import { ActivityView } from "./activity-view";
+import { MissionExport, downloadJSON } from "./mission-export";
 import "./editor.css";
 import "./activity.css";
 function FlowFile({
@@ -41,6 +42,7 @@ function FlowFile({
   apply: (graph: Definition) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [exporting, setExporting] = useState(false);
   const [json, set] = useState(JSON.stringify(graph, null, 2)),
     [error, warn] = useState("");
   useEffect(() => {
@@ -62,7 +64,12 @@ function FlowFile({
     }
   }
   return (
-    <dialog className="ac-file" ref={ref} onCancel={close}>
+    <dialog
+      className="ac-file"
+      ref={ref}
+      onCancel={close}
+      aria-label="Workflow file"
+    >
       <div className="line">
         <Braces />
         <strong>Workflow file</strong>
@@ -70,65 +77,80 @@ function FlowFile({
           <X />
         </button>
       </div>
-      <p>
-        Includes purposes, tools, connections and the review step. Keep secrets
-        and private records out of the definition. New versions open as separate
-        workflows.
-      </p>
-      <textarea
-        aria-label="Workflow JSON"
-        value={json}
-        spellCheck={false}
-        onChange={(e) => {
-          set(e.target.value);
-          warn("");
-        }}
-      />
-      {error && <p role="alert">{error}</p>}
-      <div className="line">
-        <label className="button">
-          Import
-          <input
-            type="file"
-            accept=".json"
-            aria-label="Import workflow"
-            onChange={async (e) => {
-              const f = e.target.files?.[0];
-              e.target.value = "";
-              if (!f) return;
-              try {
-                if (f.size > 64000) throw Error();
-                set(await f.text());
-                warn("");
-              } catch {
-                warn("Choose a readable JSON file below 64 KB.");
-              }
-            }}
-          />
-        </label>
+      <div role="group" aria-label="File type" className="ac-file-options">
         <button
-          onClick={() =>
-            checked((g) => {
-              const a = document.createElement("a"),
-                url = URL.createObjectURL(
-                  new Blob([JSON.stringify(g, null, 2)], {
-                    type: "application/json",
-                  }),
-                );
-              a.href = url;
-              a.download = "agents.outbound.json";
-              a.click();
-              setTimeout(() => URL.revokeObjectURL(url), 1000);
-            })
-          }
+          aria-pressed={!exporting}
+          onClick={() => {
+            setExporting(false);
+            warn("");
+          }}
         >
-          <Download />
-          Download
+          Workflow JSON
         </button>
-        <button className="primary push" onClick={() => checked(apply)}>
-          Load workflow
+        <button
+          aria-pressed={exporting}
+          onClick={() => checked(() => setExporting(true))}
+        >
+          Eve mission
         </button>
       </div>
+      <div hidden={!exporting}>
+        <MissionExport checked={checked} clearError={() => warn("")} />
+      </div>
+      <div hidden={exporting}>
+        <p>
+          Includes purposes, tools, connections and the review step. Keep
+          secrets and private records out of the definition. New versions open
+          as separate workflows.
+        </p>
+        <textarea
+          aria-label="Workflow JSON"
+          value={json}
+          spellCheck={false}
+          onChange={(e) => {
+            set(e.target.value);
+            warn("");
+          }}
+        />
+        <div className="line ac-workflow-actions">
+          <label className="button">
+            Import
+            <input
+              type="file"
+              accept=".json"
+              aria-label="Import workflow"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (!f) return;
+                try {
+                  if (f.size > 64000) throw Error();
+                  set(await f.text());
+                  warn("");
+                } catch {
+                  warn("Choose a readable JSON file below 64 KB.");
+                }
+              }}
+            />
+          </label>
+          <button
+            onClick={() =>
+              checked((g) => downloadJSON("agents.outbound.json", g))
+            }
+          >
+            <Download />
+            Download workflow
+          </button>
+          <button className="primary push" onClick={() => checked(apply)}>
+            Load workflow
+          </button>
+        </div>
+      </div>
+      {error && (
+        <p className="ac-note" role="alert">
+          {error}
+        </p>
+      )}
     </dialog>
   );
 }
@@ -503,6 +525,7 @@ export default function Builder() {
       </div>
       {log && (
         <ActivityView
+          graph={flow.graph}
           key={log}
           sources={log === "sources"}
           close={() => {

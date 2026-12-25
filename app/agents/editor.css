@@ -355,3 +355,74 @@
   height: 15px;
   opacity: 1;
 }
+
+.ac-file-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--faint);
+  border-radius: 10px;
+  padding: 3px;
+  margin: 14px 0;
+}
+.ac-file-options button[aria-pressed="false"] {
+  color: var(--muted);
+  background: transparent;
+  box-shadow: none;
+  border-color: transparent;
+}
+.ac-file-options button[aria-pressed="true"] {
+  box-shadow: var(--shadow);
+  font-weight: 600;
+}
+.ac-mission label {
+  padding: 0;
+  font-size: 13px;
+}
+.ac-mission textarea {
+  height: 92px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  line-height: 1.55;
+  font-family: inherit;
+}
+.ac-mission small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.ac-mission section {
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.ac-mission code {
+  font: 12px/1.55 var(--mono);
+  color: var(--ink);
+}
+.ac-mission .ac-command {
+  display: block;
+  background: var(--faint);
+  padding: 10px 12px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.ac-mission p:last-child {
+  margin-bottom: 0;
+}
+@media (max-width: 520px) {
+  .ac-workflow-actions,
+  .ac-mission .line {
+    display: grid;
+  }
+  .ac-workflow-actions {
+    grid-template-columns: 1fr 2fr;
+  }
+  .ac-workflow-actions .primary,
+  .ac-mission .primary {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+  .ac-mission textarea {
+    font-size: 16px;
+    height: 118px;
+  }
+}

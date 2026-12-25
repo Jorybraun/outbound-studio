@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { toolIds } from "../../app/agents/contract";
 import type { Book } from "./book";
 import { compile, digest } from "./graph";
-import { stateSchema, type Mission } from "./mission";
+import { sameWorkflow, stateSchema, type Mission } from "./mission";
 import { executeFlow, type Model } from "./operator";
 import { assignArm } from "./outcomes";
 
@@ -70,6 +70,9 @@ function activeRound(book: Book, context: Context) {
     plan.workspace !== book.workspace ||
     plan.id !== campaign ||
     trial.seal !== digest(plan) ||
+    (config.workflow &&
+      (!sameWorkflow(config.workflow, a.graph) ||
+        !sameWorkflow(config.workflow, b.graph))) ||
     experiment.experimentId !== campaign ||
     a.revision !== experiment.revisionA ||
     b.revision !== experiment.revisionB ||
@@ -96,7 +99,10 @@ function activeRound(book: Book, context: Context) {
       item.arm !== arm ||
       agents.some(
         (n) =>
-          n.model !== "workspace/default" ||
+          (n.model !== "workspace/default" &&
+            (!config.workflow ||
+              (n.model !== config.model &&
+                config.model !== "fixture/offline"))) ||
           n.tools.some((tool) => !config.tools.includes(tool)),
       )
     )

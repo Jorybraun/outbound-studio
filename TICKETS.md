@@ -196,3 +196,24 @@ Every change starts with a ticket. A proposal records an idea and its acceptance
 
 - Give the work log a direct link and a choice of two offline examples. Preserve the rollback drill and all unsaved work. Display the actual source counts produced by the board-to-Eve drill, including what happens to accounts without a matched role. Store only the validated aggregate example.
 - Compare the shipped example to a fresh run. Verify navigation and source counts on desktop and phone with a headless browser.
+
+## OS-025 · Keep a custom canvas workflow in the standing mission
+
+**Selected.** Owner — Studio operator. Write paths TICKETS.md, docs/operator-goal.md, integrations/eve/{book.ts,mission.ts,operator.ts,queue.ts,cli.ts,mission-example.ts,mission-example.test.ts,README.md} and ignored evidence/. Stay on the isolated preview branch.
+
+- Accept an optional validated linear workflow in the pinned mission. Preserve each purpose, tool, model, named output, edge and safety rule in both experiment arms. Allow Eve to test draft changes only when the operator supplies this workflow. Preserve the existing graph-authoring path in missions without a supplied workflow.
+- Reject unsupported model or tool changes, silent graph edits and invalid gates before dispatch. Test a four-agent workflow through planning and research with scripted Eve responses. Demonstrate failure, recovery and an aggregate work-log report on synthetic records. Keep all live access disabled for these checks.
+
+## OS-026 · Export a reusable Eve mission from the canvas
+
+**Selected.** Owner — Studio editor. Write paths TICKETS.md, README.md, app/agents/{page.tsx,editor.css,mission-export.tsx}, browser/preview.spec.ts and ignored evidence/. Stay in the independent preview.
+
+- Offer a local mission file beside the ordinary workflow download. Include the user's objective and exact saved steps. Use the smallest tool union, a bounded one-company specialist allowance and an offline model. Make the distinction between exporting and activating clear. Provide the offline test command.
+- Confirm extraction on desktop and phone, preserve existing imports and workflow edits, and exercise a real browser export in the local operator. Never start a provider or a supervisor from the browser.
+
+## OS-027 · Keep a fictional rehearsal distinct from live results
+
+**Selected.** Owner — Studio operator. Write paths TICKETS.md, app/agents/{activity.ts,activity-view.tsx,activity.css,page.tsx,rehearsal.tsx}, integrations/eve/{mission-example.ts,mission-example.test.ts,README.md}, browser/preview.spec.ts and ignored evidence/.
+
+- Accept the operator's limited rehearsal report in Work log. Show the actual number of specialist sessions and state that inputs, model responses and results are fictional. Reject incompatible counts. Show tool IDs in step order and match names and outputs from the exact local canvas revision. Keep existing demonstrations, local snapshots and the editor intact.
+- Verify that a browser-exported mission passes through Eve and back to Work log. Retain no private data in the report.

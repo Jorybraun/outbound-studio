@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -465,16 +466,52 @@ test("build an agent, connect it, limit its tools and round-trip the workflow", 
   await button(page, "Save agent").click();
   await button(page, "Workflow file").click();
   const received = page.waitForEvent("download");
-  await button(page, "Download").click();
-  const document = readFileSync(await (await received).path(), "utf8");
+  await button(page, "Download workflow").click();
+  const workflowFile = await received;
+  expect(workflowFile.suggestedFilename()).toBe("agents.outbound.json");
+  const document = readFileSync(await workflowFile.path(), "utf8");
   writeFileSync("evidence/agent-flow.json", document);
   const graph = JSON.parse(document);
   expect(graph.format).toBe("studio.outbound/v1");
   expect(graph.nodes[1].tools).toEqual(["role_source"]);
   expect(graph.nodes[0].pass).toBe(graph.nodes[1].id);
   expect(graph.nodes[1].next).toBe("read_role");
+
+  await button(page, "Eve mission").click();
+  const objective =
+    "Verify the scope of the role and prepare a short draft for review.";
+  await page.getByLabel("Mission objective").fill("  " + objective + "  ");
+  await expect(page.locator(".ac-command")).toHaveText(
+    "npm run --silent studio -- try-mission /path/to/mission.json > /path/to/report.json",
+  );
+  await page.screenshot({ path: "evidence/mission-export.png" });
+  const download = page.waitForEvent("download");
+  await button(page, "Download mission").click();
+  const missionFile = await download;
+  expect(missionFile.suggestedFilename()).toBe("mission.json");
+  const raw = readFileSync(await missionFile.path(), "utf8");
+  expect(JSON.parse(raw)).toEqual({
+    format: "studio.mission/v1",
+    workspace: expect.stringMatching(/^preview-[0-9a-f-]{36}$/),
+    source: { id: "hiring-board", openingAliases: [] },
+    objective,
+    days: 14,
+    maxAgeHours: 72,
+    maxPlanningSessions: 1,
+    model: "fixture/offline",
+    tools: ["role_source", "team_owner", "company_profile"],
+    specialistSessions: { daily: 4, total: 4 },
+    workflow: graph,
+  });
+  writeFileSync("evidence/agent-mission.json", raw);
+  await button(page, "Workflow JSON").click();
   graph.nodes[0].rules.shift();
   await page.getByLabel("Workflow JSON").fill(JSON.stringify(graph));
+  await button(page, "Eve mission").click();
+  await expect(button(page, "Download mission")).toBeHidden();
+  await expect(page.locator("dialog [role=alert]")).toContainText(
+    "required evidence",
+  );
   await button(page, "Load workflow").click();
   await expect(page.locator("dialog [role=alert]")).toContainText(
     "required evidence",
@@ -493,6 +530,164 @@ test("build an agent, connect it, limit its tools and round-trip the workflow", 
   await button(page, "Load workflow").click();
   await expect(card).toBeVisible();
 });
+test("repair invalid mission settings and export the edited JSON on a phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("link", { name: "Agents", exact: true }).click();
+  await button(page, "Workflow file").click();
+  const json = page.getByLabel("Workflow JSON");
+  const original = JSON.parse(await json.inputValue());
+  const downloaded: string[] = [];
+  page.on("download", (file) => downloaded.push(file.suggestedFilename()));
+  const error = page.locator("dialog [role=alert]");
+  const empty = {
+    ...original,
+    nodes: [
+      { ...original.nodes[0], pass: "note" },
+      ...original.nodes.slice(-3),
+    ],
+  };
+  await json.fill(JSON.stringify(empty));
+  await button(page, "Eve mission").click();
+  await button(page, "Download mission").click();
+  await expect(error).toContainText("Add an agent");
+
+  await button(page, "Workflow JSON").click();
+  original.nodes[1].model = "example/first";
+  original.nodes[2].model = "example/other";
+  await json.fill(JSON.stringify(original));
+  await button(page, "Eve mission").click();
+  await button(page, "Download mission").click();
+  await expect(error).toContainText("one named model");
+
+  await button(page, "Workflow JSON").click();
+  original.nodes[2].model = "example/first";
+  original.nodes[2].tools = [];
+  await json.fill(JSON.stringify(original));
+  await button(page, "Eve mission").click();
+  const goal = page.getByLabel("Mission objective");
+  const objective = await goal.inputValue();
+  await goal.fill("   hi   ");
+  await button(page, "Download mission").click();
+  await expect(error).toContainText("Enter an objective");
+  expect(downloaded).toEqual([]);
+  await goal.fill(objective);
+  await goal.blur();
+  await expect(error).toHaveCount(0);
+  const dialog = page.getByRole("dialog", { name: "Workflow file" });
+  expect(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(
+    true,
+  );
+  await expect(dialog.getByText("Open report")).toBeInViewport();
+  await page.screenshot({ path: "evidence/mission-export-phone.png" });
+  const download = page.waitForEvent("download");
+  await button(page, "Download mission").click();
+  const exported = JSON.parse(
+    readFileSync(await (await download).path(), "utf8"),
+  );
+  expect(exported.workflow).toEqual(original);
+  expect(exported.tools).toEqual(["role_source"]);
+  expect(exported.objective).toBe(objective);
+  expect(exported.specialistSessions).toEqual({ daily: 3, total: 3 });
+  expect(downloaded).toEqual(["mission.json"]);
+});
+
+test("a rehearsal shows the saved handoffs only for the exact canvas version", async ({
+  page,
+}) => {
+  // The optional second pass reads the preceding browser export and the
+  // separately generated CLI result without running another worker.
+  const exported = process.env.STUDIO_TEST_EVE_EXPORT === "1";
+  if (exported) {
+    const text = readFileSync("evidence/agent-flow.json", "utf8");
+    await page.evaluate(
+      (raw) =>
+        localStorage.setItem(
+          "studio.agent-canvas.v1",
+          JSON.stringify({ graph: JSON.parse(raw), layout: {} }),
+        ),
+      text,
+    );
+  }
+  await page.getByRole("link", { name: "Agents", exact: true }).click();
+  await button(page, "Workflow file").click();
+  const graph = JSON.parse(await page.getByLabel("Workflow JSON").inputValue());
+  const revision = createHash("sha256")
+    .update(JSON.stringify(graph))
+    .digest("hex");
+  await button(page, "Close file").click();
+  const sample = JSON.parse(
+    readFileSync("app/agents/example-boards.json", "utf8"),
+  );
+  delete sample.discovery;
+  sample.mode = "rehearsal";
+  sample.rehearsal = {
+    revision,
+    calls: [
+      ["role_source"],
+      ["team_owner", "company_profile"],
+      ["role_source"],
+    ],
+  };
+  sample.rounds[0].a = sample.baseline = revision.slice(0, 10);
+  const report = exported
+    ? JSON.parse(readFileSync("evidence/mission-report.json", "utf8"))
+    : sample;
+  expect(report.rehearsal.revision).toBe(revision);
+  const calls = report.rehearsal.calls.length;
+  await button(page, "Work log").click();
+  const log = page.getByRole("dialog", { name: "Operator work log" });
+  async function openReport(data: unknown) {
+    await page.getByLabel("Open activity report").setInputFiles({
+      name: "report.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(data)),
+    });
+  }
+  await openReport(report);
+  await expect(log).toContainText("Offline rehearsal");
+  await expect(log).toContainText(calls + " agents ran");
+  await expect(log).not.toContainText("Waiting for outcomes");
+  await expect(log).not.toContainText("Window closes");
+  await expect(log.locator(".wa-walk li")).toHaveCount(calls);
+  await expect(log.locator(".wa-walk li").first()).toContainText(
+    exported ? "Confirm remit" : "Read the role",
+  );
+  await expect(log).toContainText(
+    exported ? "Scope check → Role brief" : "Role brief → Team brief",
+  );
+  await expect(log).toContainText("Hiring owner · Company profile");
+  const readable = () =>
+    log
+      .locator(".wa-walk li strong")
+      .evaluateAll((names) =>
+        names.every(
+          (n) =>
+            n.getBoundingClientRect().width >= 200 &&
+            n.getBoundingClientRect().height < 33,
+        ),
+      );
+  expect(await readable()).toBe(true);
+  await page.screenshot({ path: "evidence/mission-result.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await log.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
+  expect(await readable()).toBe(true);
+  await page.screenshot({ path: "evidence/mission-result-phone.png" });
+  const altered = structuredClone(report);
+  altered.rehearsal.calls.pop();
+  await openReport(altered);
+  await expect(log.getByRole("alert")).toContainText("unchanged");
+  const changed = structuredClone(report);
+  changed.rehearsal.revision =
+    revision.slice(0, -1) + (revision.endsWith("a") ? "b" : "a");
+  await openReport(changed);
+  await expect(log).toContainText("Open the saved workflow");
+  await expect(log.locator(".wa-walk")).not.toContainText("Read the role");
+  await openReport(report);
+  await expect(log).toContainText("Read the role");
+});
+
 test("inspect a custom agent on a small screen", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("link", { name: "Agents", exact: true }).click();
@@ -686,6 +881,9 @@ test("the operator work log traces the rollback, preserves edits and rejects uns
   await load({ ...example, rows: [{ email: "never@example.invalid" }] });
   await expect(log.getByRole("alert")).toContainText("unchanged");
   await expect(log).not.toContainText("never@example.invalid");
+  await load(example);
+  await expect(log).toContainText("Offline example");
+  await expect(log).toContainText("Fictional outcomes");
   const legacy = structuredClone(example);
   delete legacy.allowance;
   for (const round of legacy.rounds) delete round.research;

@@ -3,30 +3,60 @@ import { discoverySummary } from "../../app/agents/activity";
 import { discoverySchema, rowKey, evidenceSchema } from "./discovery";
 import { compileSource } from "./discovery-host";
 import { limits } from "./queue-store";
-import { start } from "../../app/agents/chain";
-import { toolIds } from "../../app/agents/contract";
+import { chain, start } from "../../app/agents/chain";
+import { graphSchema, toolIds } from "../../app/agents/contract";
 import { Book, ThinArm, workspace, type Campaign } from "./book";
 import { feedSchema, readFeed } from "./feed";
 import { compile, digest, assess, type Graph, type Cohort } from "./graph";
 import { design, type Model } from "./operator";
 import { receiptSchema } from "./outcomes";
 
-export const missionSchema = z.strictObject({
-  format: z.literal("studio.mission/v1"),
-  workspace,
-  source: feedSchema,
-  discovery: discoverySchema.optional(),
-  objective: z.string().trim().min(5).max(2400),
-  days: z.int().min(1).max(365),
-  specialistSessions: limits.optional(),
-  maxPlanningSessions: z.int().min(1).max(100),
-  maxAgeHours: z.int().min(1).max(8760),
-  tools: z.array(z.enum(toolIds)).max(toolIds.length),
-  model: z
-    .string()
-    .regex(/^[\w.-]+\/[\w.-]+$/)
-    .max(100),
-});
+export const missionSchema = z
+  .strictObject({
+    format: z.literal("studio.mission/v1"),
+    workspace,
+    source: feedSchema,
+    discovery: discoverySchema.optional(),
+    workflow: graphSchema.optional(),
+    objective: z.string().trim().min(5).max(2400),
+    days: z.int().min(1).max(365),
+    specialistSessions: limits.optional(),
+    maxPlanningSessions: z.int().min(1).max(100),
+    maxAgeHours: z.int().min(1).max(8760),
+    tools: z.array(z.enum(toolIds)).max(toolIds.length),
+    model: z
+      .string()
+      .regex(/^[\w.-]+\/[\w.-]+$/)
+      .max(100),
+  })
+  .superRefine((c, ctx) => {
+    if (!c.workflow) return;
+    const invalid = (message: string) =>
+      ctx.addIssue({ code: "custom", path: ["workflow"], message });
+    try {
+      const { agents } = chain(c.workflow);
+      if (!agents.length)
+        invalid("Add an agent to the canvas before creating a mission.");
+      if (agents.some((a) => a.tools.some((id) => !c.tools.includes(id))))
+        invalid("The workflow needs a tool outside the mission grant.");
+      const named = new Set(
+        agents.map((a) => a.model).filter((m) => m !== "workspace/default"),
+      );
+      if (
+        named.size > 1 ||
+        (named.size && c.model !== "fixture/offline" && !named.has(c.model))
+      )
+        invalid(
+          "Use at most one named provider and match it to the mission model.",
+        );
+      if (c.specialistSessions && c.specialistSessions.daily < agents.length)
+        invalid("Allow at least one complete run of the workflow.");
+    } catch {
+      invalid(
+        "Keep one valid canvas chain with every check and a manual review.",
+      );
+    }
+  });
 export type Mission = z.infer<typeof missionSchema>;
 const trial = z.strictObject({
   seal: z.string().optional(),
@@ -71,7 +101,20 @@ const batch = z.strictObject({
   receipts: z.array(receiptSchema).max(50000),
 });
 const hour = 3600000;
+// Pinned missions preserve the initial graph for every template comparison.
+// No agent may silently gain a tool even if the mission grants it elsewhere.
+export function sameWorkflow(pinned: Graph, proposed: Graph) {
+  const fixed = (graph: Graph) =>
+    digest({
+      ...graph,
+      nodes: graph.nodes.map((n) =>
+        n.kind === "draft" ? { id: n.id, kind: n.kind, next: n.next } : n,
+      ),
+    });
+  return fixed(pinned) === fixed(proposed);
+}
 function root(config: Mission) {
+  if (config.workflow) return compile(config.workflow);
   const original = start();
   for (const node of original.nodes)
     if (node.kind === "agent")
@@ -610,6 +653,7 @@ export async function cycleMission(
         token,
         signal: input.signal,
         baseline,
+        copyOnly: !!c.workflow,
         at,
         lessons: learned.slice(-12),
         context: {
@@ -626,6 +670,10 @@ export async function cycleMission(
           summary: analysis.summary,
         },
         verify(graph, ids) {
+          if (c.workflow && !sameWorkflow(c.workflow, graph))
+            throw Error(
+              "Keep the exact canvas workflow and change only the draft.",
+            );
           if (
             graph.nodes.some(
               (n) =>

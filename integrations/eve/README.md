@@ -16,7 +16,7 @@ npm run --silent studio -- history
 
 ### Rehearse a workflow from the canvas
 
-Save a file from **Agents → File → Download**. In these examples, replace `agents.outbound.json` with its path and `C-0009` with an ID from the static check. Keep exports, briefs, observations and other private files outside Git.
+Save a file from **Agents → File → Workflow JSON → Download workflow**. In these examples, replace `agents.outbound.json` with its path and `C-0009` with an ID from the static check. Keep exports, briefs, observations and other private files outside Git.
 
 ```sh
 npm run --silent studio -- check agents.outbound.json
@@ -24,6 +24,26 @@ npm run --silent studio -- rehearse agents.outbound.json C-0009
 ```
 
 The first command checks paths, counts first stops and renders eligible templates without running specialists. The second runs a scripted Eve session for each selected step on fictional data. Only the tools granted to that step are available. Each session receives company name, purpose and the previous named result. Dated role evidence, hiring owner and company segment require the corresponding read-only tool. A local hold is rechecked between steps. The final review packet includes separate agent notes and the exact template copy. There is no approval, transport or publishing tool.
+
+### Use the canvas workflow for a mission
+
+In [Agents](http://127.0.0.1:4179/agents.html) save your agents, open **File → Eve mission**, describe your objective and choose **Download mission**. The export embeds the validated workflow, including purposes, selected tools, named outputs, connections, model choices and the manual review step. It uses the union of the selected tools and reserves room for one planning session and one full trip through the agents. It starts no process.
+
+Test the downloaded file from this directory. Choose a fresh private destination for the report.
+
+```sh
+npm run --silent studio -- try-mission /path/to/mission.json > /path/to/report.json
+```
+
+Return to **Work log → Open report**. Select the report while the original workflow is open. The operator used Eve’s embedded runtime with a scripted author and scripted specialists. It compared the original draft to a preset alternative on fictional accounts and ran the saved agents on one eligible record through manual review. This checks mechanics only. The script supplies the same test hypothesis regardless of your objective. It cannot measure effectiveness or how a paid model follows your prompts.
+
+The command uses in-memory SQLite. It ignores neighboring data files, disallows board discovery, requires the offline model and accepts no permission flags. It discards the private packet when finished. Its report includes summary counts, the full workflow revision and each step's called tool IDs. Studio uses the local canvas to show agent names and output labels only if the revision matches. On a mismatch the tool list still appears in order. **Workflow JSON** exports a separate editable definition. Keep both exported files private because they contain your instructions.
+
+For an authorized standing mission, prepare a private copy of the configuration **before the first cycle**. Use a single stable workspace for the same companies, supply the inputs below, review the source, model, disclosure permissions and session limits, and retain `workflow`. Never use the new preview workspace ID from another export to restart outreach to the same companies. A saved experiment keeps its own snapshot. Changing a pinned configuration stops the controller.
+
+- With `workflow`, the planner gets the exact graph and can submit a subject, body and measurable hypothesis. Both comparison arms keep the original assignments of tools to agents, prompts, models and order. The operator rechecks that contract before dispatch. The model must be `workspace/default` on a step or match the single named provider/model selected for that mission. The rehearsal can preserve one named choice while executing entirely offline.
+- Without `workflow`, the planner can propose a new graph under the mission’s tool limits. The original control starts with the built-in hiring chain.
+- The offline export uses `fixture/offline`. Real planning requires the additional model authorization below. Review the full workflow and objective before disclosure to a provider. The specialist queue needs its own explicit permission. Nothing in the file grants external access, actual spending or message delivery.
 
 ### Optional model access
 

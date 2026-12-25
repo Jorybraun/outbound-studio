@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { toolIds } from "./contract";
 export const actions = {
   checking:
     "Rechecking observations and holds. Drafts remain suspended until the check finishes.",
@@ -159,7 +160,21 @@ const phase = z.enum(
 export const activitySchema = z
   .strictObject({
     format: z.literal("studio.activity/v1"),
-    mode: z.enum(["example", "local"]),
+    mode: z.enum(["example", "local", "rehearsal"]),
+    rehearsal: z
+      .strictObject({
+        revision: z.string().regex(/^[0-9a-f]{64}$/),
+        calls: z
+          .array(
+            z
+              .array(z.enum(toolIds))
+              .max(toolIds.length)
+              .refine((ids) => new Set(ids).size === ids.length),
+          )
+          .min(1)
+          .max(10),
+      })
+      .optional(),
     checked: z.iso.datetime(),
     phase,
     baseline: revision,
@@ -201,5 +216,51 @@ export const activitySchema = z
           0,
         ) === v.allowance.used
       : v.rounds.every((r) => !r.research),
-  );
+  )
+  .refine((v) => {
+    if (v.mode !== "rehearsal") return !v.rehearsal;
+    const t = v.rounds[0];
+    const r = t?.research;
+    return (
+      v.phase === "observing" &&
+      v.rounds.length === 1 &&
+      v.sessions === 1 &&
+      !v.discovery &&
+      v.work.length === 4 &&
+      new Set(v.work.map((e) => e.action)).size === 4 &&
+      v.work.every((e) => {
+        if (e.at !== v.checked) return false;
+        if (e.action === "check")
+          return e.phase === "observing" && e.count === undefined;
+        if (e.phase !== undefined) return false;
+        if (e.action === "experiment") return e.count === t.intake.review;
+        if (e.action === "research completed") return e.count === 1;
+        return e.action === "day" && e.count === undefined;
+      }) &&
+      t.decision === "pending" &&
+      t.selection === "none" &&
+      [t.A, t.B].every(
+        (a) =>
+          a.assigned >= 30 &&
+          a.contacted +
+            a.qualified +
+            a.optOuts +
+            a.wrongTeam +
+            a.hardBounces +
+            a.contaminated ===
+            0,
+      ) &&
+      t.a === v.baseline &&
+      t.a !== t.b &&
+      !!r &&
+      r.completed === 1 &&
+      r.available === 1 &&
+      r.pending === t.intake.review - 1 &&
+      r.running + r.failed + r.interrupted === 0 &&
+      v.rehearsal?.calls.length === r.sessions &&
+      v.rehearsal.revision.startsWith(v.baseline) &&
+      t.available === t.intake.review &&
+      v.allowance?.usedToday === r.sessions
+    );
+  });
 export type Activity = z.infer<typeof activitySchema>;

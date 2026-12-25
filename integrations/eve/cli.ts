@@ -8,6 +8,7 @@ import { demo, demoSpecialist } from "./demo";
 import { permission } from "./queue";
 import { registry } from "./discovery-host";
 import { discoveryDrill } from "./discovery-drill";
+import { tryMission } from "./mission-example";
 import {
   configuration,
   readPackets,
@@ -22,6 +23,7 @@ import { start } from "../../app/agents/chain";
 
 const help = `Local Outbound Studio operator
 
+  try-mission <mission.json>           Rehearse a canvas mission offline and print a Work log report
   discovery-report                     Qualify fictional board data and print the aggregate report\n  drill                                Simulate two waves, a win and a late correction
   cycle <mission.json>                 Inspect a mission and check for work once
   supervise <mission.json>             Monitor local input changes and hourly checks
@@ -92,6 +94,7 @@ async function main() {
     drill: [0],
     "drill-report": [0],
     "discovery-report": [0],
+    "try-mission": [1],
     report: [0],
     cycle: [1],
     supervise: [1],
@@ -169,6 +172,23 @@ async function main() {
     throw new UsageError(
       "Only a mission can request an isolated repair patch.",
     );
+  if (op === "try-mission") {
+    if (Object.keys(values).length)
+      throw new UsageError(
+        "Rehearse a canvas mission without permission flags.",
+      );
+    const config = configuration(file);
+    if (
+      !config.workflow ||
+      config.model !== "fixture/offline" ||
+      config.discovery ||
+      !config.specialistSessions
+    )
+      throw new UsageError(
+        "Choose the offline mission file exported from the agent canvas.",
+      );
+    return print(await tryMission(config));
+  }
   if (op === "drill" || op === "drill-report" || op === "discovery-report") {
     if (Object.keys(values).length)
       throw new UsageError(

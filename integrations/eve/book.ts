@@ -44,10 +44,19 @@ export class Book {
   readonly research: ResearchStore;
   readonly boards: BoardStore;
   readonly workspace: string;
-  constructor(scope: string, directory = join(__dirname, "evidence")) {
+  // Only explicit rehearsal hosts pass null to avoid creating a workspace.
+  constructor(
+    scope: string,
+    directory: string | null = join(__dirname, "evidence"),
+  ) {
     this.workspace = workspace.parse(scope);
-    mkdirSync(directory, { recursive: true, mode: 0o700 });
-    this.db = new DatabaseSync(join(directory, "studio-operator.sqlite3"));
+    if (directory !== null)
+      mkdirSync(directory, { recursive: true, mode: 0o700 });
+    this.db = new DatabaseSync(
+      directory === null
+        ? ":memory:"
+        : join(directory, "studio-operator.sqlite3"),
+    );
     this.db.exec(`
    PRAGMA busy_timeout=5000;
    CREATE TABLE IF NOT EXISTS standing(workspace TEXT PRIMARY KEY,state TEXT,lease TEXT,expires INTEGER);
