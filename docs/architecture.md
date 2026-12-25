@@ -10,7 +10,7 @@ Select a module to see what it does, where it saves results and how it connects 
 
 Design a workflow and inspect each step without giving the canvas authority to execute tools.
 
-**Today** In the local app, the Next.js editor sends configuration changes and operator commands to FastAPI. The loops preview runs separately and uses no account files.
+**Today** In the local app, the Next.js editor sends configuration changes and operator commands to FastAPI. The preview uses fictional records. Pipeline, Handoffs and Data sheet all read the same simulated cohort. Loops has a separate four-account exercise.
 
 **Owns** Canvas selection, local edits and the replay cursor. The server owns saved revisions. Studio workspaces separate configuration and history, while all read the same local files.
 
@@ -70,7 +70,7 @@ Explain what happened at each step, including a skip, a pause and a failure.
 
 Decide whether a lead may progress, needs more evidence or must stop.
 
-**Today** The local app checks suppression, account state, the named contact and channel restrictions. It checks again before releasing a draft. The full qualification policy in Systems Lab is still a design target.
+**Today** The local app checks suppression, account state, the named contact and channel restrictions. It checks again before releasing a draft. The full qualification policy in Systems Lab is still a design target. The pipeline preview groups first-stop reasons by company, with separate sources and T1–T5 segments. The optional Eve adapter can propose and simulate a pipeline. Only operator activation changes the local browser definition.
 
 **Owns** Eligibility, reasons, permitted channels and stop conditions. Neither model text nor a generated configuration can lift a hold.
 
@@ -237,6 +237,8 @@ Handle each outcome as a new event linked to the original run. No inbox polling 
 ### 02 · Source health · Policy target
 
 Assess whether the evidence is still usable.
+
+**Preview** A renamed example field stops affected records. The monitor tests a proposed mapping against the same cohort. Work log records browser checks separately from the optional Eve worker’s SQLite journal.
 
 **Target** Record observation time, freshness limit and last successful read per source. Treat an outage as unknown. A failed read cannot establish that a role closed.
 

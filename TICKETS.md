@@ -83,3 +83,30 @@ Every change starts with a ticket. A proposal records an idea and its acceptance
 - Check the isolated demo in a browser, including file errors, persistence, keyboard navigation, dark mode and mobile. Verify the original commit and server are unchanged.
 
 **Write paths** TICKETS.md, README.md, package.json, package-lock.json, app/page.tsx, app/preview/, docs/architecture.md, browser/preview.spec.ts, preview.config.ts and preview_server.py. Generated local output and evidence stay ignored.
+
+## OS-010 · Let an operator or agent build and inspect a pipeline
+
+**Selected for the isolated preview.** Owner — Studio prototype. Turn a workflow brief into a reviewable, reusable pipeline definition. Show where thousands of fictional records stop and how a change affects them. Keep the engine independent of the GTM example.
+
+- Separate source volume, unique records and downstream events. Reflect the Systems Lab checks for source health, live UK work, team evidence, the nine eligibility gates, draft review and manual handoff. No inferred sends. Treat Jev as a possible classifier only.
+- Make the funnel proportional and interactive. Filter a cohort, inspect reasons and specific records, compare a revision and restore the prior version. Exercise a second domain through the same tools.
+- Offer versioned definition tools and a bounded Eve integration example. No live model or provider access. Reproduce a source contract change, fail closed, preview a repair and verify local activation and rollback. Explicit operator action is required before activation.
+- Verify reconciliation, malformed plans, held records, source failures, reload, rollback and mobile layout. Keep the prototype local, with no deployment to a shared service.
+
+**Write paths** TICKETS.md, README.md, app/preview/, browser/preview.spec.ts, docs/architecture.md and integrations/eve/. Generated evidence stays ignored.
+
+## OS-011 · Research the GTM operating model
+
+**Selected.** Owner — Studio research. Write only docs/gtm-research.md, README.md, TICKETS.md and the matching GTM explanations in docs/architecture.md. Verify claims against first-party sources and the Systems Lab map. Explain sales stages, metric definitions, data ownership, safe automation and why this view belongs in a reusable Studio. Separate product proposals, observed behavior and industry practices. Exclude all account data.
+
+## OS-012 · Define and test the autonomous operator
+
+**Selected.** Owner — Studio prototype. Write paths TICKETS.md, README.md, docs/operator-goal.md, integrations/eve/, app/preview/pipeline/, app/preview/loop-studio.tsx and browser/preview.spec.ts. No user records, external messages, production activation or paid provider calls.
+
+- Record the operating goal, target outcome and failure limits. Give each job a cause, run ID, revision, result and next action. Show work done and planned work in the application.
+- Test a proactive check for a broken input, isolate the fault, compare a repair with the same records, retain a scoped lesson and leave a reversible local revision for review. Verify no hold or human decision can be bypassed. Distinguish synthetic evidence from buyer behavior.
+- Document the path to a scheduled Eve worker and reviewable software changes. Treat unattended live operation as unverified until supported by real evidence.
+
+## OS-013 · Trace handoffs across workflows
+
+**Selected.** Owner — Studio prototype. Use the supplied activity-map image as a visual reference. Write paths TICKETS.md, README.md, app/preview/pipeline/, app/preview/loop-studio.tsx and browser/preview.spec.ts. Draw the actual simulated stage transitions and destinations. Let an operator select a stage, a route or a stop, then open that slice of the data sheet. Keep the funnel available. Test counts, filters, both domains, keyboard and phone navigation.

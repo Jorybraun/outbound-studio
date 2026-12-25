@@ -1,0 +1,78 @@
+.hm-chart {
+  background: var(--paper);
+  min-width: 0;
+  padding: 25px 26px 12px;
+}
+.hm-chart .pf-intro {
+  padding: 0 4px 14px;
+}
+.hm-scroll {
+  width: 100%;
+  overflow: auto;
+}
+.hm-map {
+  display: block;
+  width: 100%;
+  max-height: calc(100dvh - 300px);
+  min-height: 445px;
+}
+.hm-map text {
+  font-family: inherit;
+  font-size: 16px;
+  fill: white;
+  pointer-events: none;
+}
+.hm-map .hm-num,
+.hm-map .hm-count {
+  font: 13px var(--mono);
+  opacity: 0.88;
+}
+.hm-map [role="button"] {
+  cursor: pointer;
+  outline: none;
+}
+.hm-map [role="button"]:is(:hover, :focus-visible) :is(circle, rect) {
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+.hm-map .hm-edge:is(:hover, :focus-visible) path:nth-child(2) {
+  stroke: var(--ink);
+  stroke-opacity: 1;
+}
+.hm-chart > .pf-note {
+  margin: 6px 4px;
+}
+.pf-reason i {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+@media (max-width: 1100px) {
+  .hm-chart {
+    padding: 20px 12px;
+  }
+  .hm-map {
+    min-width: 630px;
+  }
+}
+@media (max-width: 960px) {
+  .hm-map {
+    max-height: none;
+  }
+  .hm-chart {
+    padding: 14px 12px;
+  }
+}
+@media (max-width: 420px) {
+  .pf-bar .pf-tabs button {
+    padding: 0 6px;
+  }
+  .pf-tabs {
+    gap: 1px;
+  }
+  .pf-bar .pf-tabs button svg {
+    width: 13px;
+  }
+}

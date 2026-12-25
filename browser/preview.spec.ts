@@ -255,13 +255,11 @@ test("move both loops to an empty preview without exporting contact data", async
   await button(page, "Reset preview").click();
   await button(page, "Reset examples").click();
   await button(page, "Open loop files").click();
-  await page
-    .getByLabel("Import JSON")
-    .setInputFiles({
-      name: "import.loops.json",
-      mimeType: "application/json",
-      buffer: exported,
-    });
+  await page.getByLabel("Import JSON").setInputFiles({
+    name: "import.loops.json",
+    mimeType: "application/json",
+    buffer: exported,
+  });
   await expect(page.getByLabel("Definition JSON")).toHaveValue(
     /Save to People/,
   );
@@ -272,4 +270,162 @@ test("move both loops to an empty preview without exporting contact data", async
   await expect(page.getByRole("status")).toContainText(
     "1 new person saved · 1 new draft",
   );
+});
+
+test("reconcile the company funnel and export exactly one stopped cohort", async ({
+  page,
+}) => {
+  await button(page, "Pipeline").click();
+  await expect(page.locator(".pf-strip")).toHaveCount(8);
+  await expect(page.locator(".pf-intro")).toContainText("2,400 companies");
+  const stages = await page.locator(".pf-strip").evaluateAll((nodes) =>
+    nodes.map((n) =>
+      Array.from(n.querySelectorAll(":scope > b,:scope > span"))
+        .slice(1)
+        .map((e) => e.textContent),
+    ),
+  );
+  let previous = 2400;
+  for (const [count, rate, lost] of stages.slice(1)) {
+    const remaining = Number(count!.replaceAll(",", ""));
+    expect(remaining + Number(lost!.replace(/[−,—]/g, ""))).toBe(previous);
+    expect(rate).toBe(((100 * remaining) / previous).toFixed(1) + "%");
+    previous = remaining;
+  }
+  await page.screenshot({ path: "evidence/funnel.png" });
+  await page.locator(".pf-strip").nth(1).click();
+  const reason = page.getByRole("button", { name: /Opt-out or active hold/ });
+  const held = Number(await reason.locator("b").innerText());
+  expect(held).toBeGreaterThan(25);
+  await reason.click();
+  await expect(page.locator("tbody tr")).toHaveCount(25);
+  await page.screenshot({ path: "evidence/sheet.png" });
+  await button(page, "Next page").click();
+  await page.locator("tbody button").first().click();
+  await expect(page.getByRole("dialog")).toContainText(
+    "Keep the account suppressed",
+  );
+  await button(page, "Close record").click();
+  const download = page.waitForEvent("download");
+  await button(page, "Export CSV").click();
+  const csv = readFileSync(await (await download).path(), "utf8").split("\r\n");
+  expect(csv).toHaveLength(held + 1);
+  expect(csv.slice(1).every((s) => s.includes("Opt-out or active hold"))).toBe(
+    true,
+  );
+  const id = await page.locator("tbody td").first().innerText();
+  await page.getByLabel("Search sheet").fill(id);
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+  await button(page, "Clear filter").click();
+  await expect(page.locator(".pf-sheet h2")).toHaveText("All records");
+  await page.getByLabel("Segment").selectOption({ index: 2 });
+  await page.locator(".pf-tabs").getByText("Funnel").click();
+  await expect(page.locator(".pf-intro b")).toHaveText("0.0%");
+  await page
+    .getByRole("combobox", { name: "Pipeline", exact: true })
+    .selectOption("support");
+  await expect(page.locator(".pf-intro")).toContainText("800 tickets");
+  await expect(page.locator(".pf-strip")).toHaveCount(5);
+  await button(page, "Toggle theme").click();
+  await page.screenshot({ path: "evidence/support.png" });
+});
+
+test("isolate a changed source, repair the field locally, reload and roll back", async ({
+  page,
+}) => {
+  await button(page, "Pipeline").click();
+  const total = page.locator(".pf-strip b").last();
+  const healthy = await total.innerText();
+  expect(healthy).not.toBe("0");
+  await button(page, "Monitor").click();
+  await button(page, "Simulate field change").click();
+  await expect(total).toHaveText("0");
+  await button(page, "Work log").click();
+  await expect(page.getByRole("dialog")).toContainText("Missing open_role");
+  await button(page, "Close work log").click();
+  await button(page, "Review repair").click();
+  await expect(page.locator(".pf-compare")).toContainText("0 → " + healthy);
+  await button(page, "Activate locally").click();
+  await expect(total).toHaveText(healthy);
+  await page.reload();
+  await button(page, "Pipeline").click();
+  await expect(total).toHaveText(healthy);
+  await button(page, "Work log").click();
+  await expect(page.getByRole("dialog")).toContainText(
+    "Source mapping repaired",
+  );
+  await page.screenshot({ path: "evidence/work-log.png" });
+  await button(page, "Close work log").click();
+  await button(page, "Roll back").click();
+  await button(page, "Confirm rollback").click();
+  await expect(total).toHaveText("0");
+  await button(page, "Source issue").click();
+  await button(page, "Restore source field").click();
+  await expect(total).toHaveText(healthy);
+});
+
+test("reject a gate bypass, then safely regroup pipeline steps on a phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button(page, "Pipeline").click();
+  await page.screenshot({ path: "evidence/funnel-phone.png" });
+  await button(page, "Pipeline file").click();
+  const editor = page.getByLabel("Pipeline JSON");
+  const plan = JSON.parse(await editor.inputValue());
+  const removed = plan.stages.shift();
+  await editor.fill(JSON.stringify(plan));
+  await button(page, "Preview changes").click();
+  await expect(page.locator("dialog [role=alert]")).toContainText(
+    "required check",
+  );
+  plan.stages.unshift({ ...removed, name: "Account health" });
+  await editor.fill(JSON.stringify(plan));
+  await button(page, "Preview changes").click();
+  await button(page, "Activate locally").click();
+  await expect(page.locator(".pf-strip").nth(1)).toContainText(
+    "Account health",
+  );
+  await button(page, "Data sheet").click();
+  await expect(page.locator("tbody tr")).toHaveCount(25);
+  expect(
+    await page.locator(".pf").evaluate((m) => m.scrollWidth <= innerWidth),
+  ).toBe(true);
+});
+
+test("trace stage handoffs, destination totals and exits to matching sheet rows", async ({
+  page,
+}) => {
+  await page.goto("/preview.html#handoffs");
+  const groups = page.locator(".hm-group");
+  await expect(groups).toHaveCount(5);
+  const total = await groups.locator("text:last-child").allTextContents();
+  expect(total.reduce((sum, v) => sum + Number(v.replaceAll(",", "")), 0)).toBe(
+    2400,
+  );
+  await page.screenshot({ path: "evidence/handoffs.png" });
+  await page.locator(".hm-stage").first().press("Enter");
+  await expect(page.locator(".pf-side")).toContainText("Eligible accounts");
+  await page.locator(".hm-edge").first().press("Enter");
+  await expect(page.locator(".pf-sheet h2")).toContainText(
+    "Eligible accounts · Passed",
+  );
+  await expect(page.locator(".pf-sheet")).toContainText("2,149 of 2,400");
+  await page.locator(".pf-tabs").getByText("Handoffs").click();
+  await groups.first().click();
+  await expect(page.locator(".pf-sheet")).toContainText(total[0] + " of 2,400");
+  await expect(page.locator("tbody td").nth(3)).toContainText("Hold");
+  await page.locator(".pf-tabs").getByText("Handoffs").click();
+  await page.locator(".hm-exit").first().click();
+  await expect(page.locator(".pf-sheet")).toBeVisible();
+  await page.locator(".pf-tabs").getByText("Handoffs").click();
+  await page
+    .getByRole("combobox", { name: "Pipeline", exact: true })
+    .selectOption("support");
+  await expect(page.locator(".hm-stage")).toHaveCount(4);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: "evidence/map-phone.png" });
+  expect(
+    await page.locator(".pf").evaluate((m) => m.scrollWidth <= innerWidth),
+  ).toBe(true);
 });

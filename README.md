@@ -20,6 +20,16 @@ The [six step files](app/preview/steps) declare a format version, operation, dis
 
 Run the isolated checks with `npx playwright test --config preview.config.ts --workers=1` after building. These checks use local Chrome and a temporary static server.
 
+## Inspect a pipeline
+
+Open [the funnel](http://127.0.0.1:4179/preview.html#pipeline) or [the handoff map](http://127.0.0.1:4179/preview.html#handoffs) from the local preview. UK hiring uses 2,400 fictional companies. Support triage demonstrates the same renderer with 800 fictional tickets. The four-record Loops exercise is separate. Its People list does not receive these synthetic pipeline records.
+
+- Pick a segment and inspect a drop-off. The sheet shows exactly that group. Choose a row for its path. A search also limits the CSV export.
+- In **Handoffs**, follow a stage from its arrivals to the next stage or its first failure. Select a colored total to see all records ending in that destination. Arrows count transfers, so a single record can cross several.
+- Use **Monitor** to simulate a renamed field. Inspect the stopped flow, review a repaired mapping and activate it locally. Roll back to reproduce the incident. **Work log** records checks at view open, after changes and every 15 minutes while the view stays mounted. Browser timers can be throttled.
+- **Pipeline file** accepts JSON composed of registered checks. Preview before activating. Source and version are local to this browser. Only the most recent previous definition is available for rollback. The separate **Reset preview** control in Loops resets the four fictional examples only.
+- Read [the GTM research](docs/gtm-research.md), [the operator goal](docs/operator-goal.md) and [optional Eve tools](integrations/eve/README.md). The static app uses no model and starts no scheduled worker. Pipeline JSON, loop JSON and the LangGraph runtime’s SystemSpec are separate formats in this prototype.
+
 ## First run
 
 Set up [local files](#local-state) and follow the [development steps](#development) first. Open [the studio](http://127.0.0.1:4168/) in a browser.

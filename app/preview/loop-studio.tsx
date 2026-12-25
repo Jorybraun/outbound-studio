@@ -40,6 +40,8 @@ import {
   validateRecords,
 } from "./simulate";
 import "./preview.css";
+import { PipelinePanel } from "./pipeline/panel";
+import { Funnel } from "lucide-react";
 
 const storeKey = "studio.loop-preview.v1";
 export function LoopStudio({ guide }: { guide: Guide }) {
@@ -47,7 +49,7 @@ export function LoopStudio({ guide }: { guide: Guide }) {
   const [ready, init] = useState(false);
   const [error, warn] = useState("");
   const [dark, setDark] = useState(false);
-  const [view, display] = useState<"loops" | "records">("loops");
+  const [view, display] = useState<"loops" | "records" | "pipeline">("loops");
   const [help, showHelp] = useState(false);
   const [which, select] = useState<Op>("find");
   const [sample, pick] = useState(0);
@@ -69,7 +71,20 @@ export function LoopStudio({ guide }: { guide: Guide }) {
         "Saved examples could not be opened. Reset the preview before editing.",
       );
     }
+    function navigate() {
+      const hash = window.location.hash;
+      display(
+        ["#pipeline", "#handoffs"].includes(hash)
+          ? "pipeline"
+          : hash === "#records"
+            ? "records"
+            : "loops",
+      );
+    }
+    navigate();
+    window.addEventListener("hashchange", navigate);
     init(true);
+    return () => window.removeEventListener("hashchange", navigate);
   }, []);
   function toggleTheme() {
     setDark(!dark);
@@ -198,7 +213,13 @@ export function LoopStudio({ guide }: { guide: Guide }) {
     <>
       {help && (
         <Architecture
-          backLabel={view === "records" ? "Back to records" : "Back to loops"}
+          backLabel={
+            view === "pipeline"
+              ? "Back to pipeline"
+              : view === "records"
+                ? "Back to records"
+                : "Back to loops"
+          }
           guide={guide}
           dark={dark}
           toggleTheme={toggleTheme}
@@ -224,8 +245,26 @@ export function LoopStudio({ guide }: { guide: Guide }) {
             <nav className="line">
               <button
                 className="quiet"
+                aria-pressed={view === "pipeline"}
+                onClick={() => {
+                  if (view !== "pipeline") {
+                    window.location.hash = "pipeline";
+                    display("pipeline");
+                  }
+                }}
+              >
+                <Funnel />
+                Pipeline
+              </button>
+              <button
+                className="quiet"
                 aria-pressed={view === "loops"}
-                onClick={() => display("loops")}
+                onClick={() => {
+                  if (view !== "loops") {
+                    window.location.hash = "loops";
+                    display("loops");
+                  }
+                }}
               >
                 <Workflow />
                 Loops
@@ -233,7 +272,12 @@ export function LoopStudio({ guide }: { guide: Guide }) {
               <button
                 className="quiet"
                 aria-pressed={view === "records"}
-                onClick={() => display("records")}
+                onClick={() => {
+                  if (view !== "records") {
+                    window.location.hash = "records";
+                    display("records");
+                  }
+                }}
               >
                 <Users />
                 Records <span className="count">{data.people.length}</span>
@@ -248,22 +292,26 @@ export function LoopStudio({ guide }: { guide: Guide }) {
               </button>
             </nav>
             <div className="line lp-tools push">
-              <button
-                className="quiet"
-                aria-label="Open loop files"
-                title="Open loop files"
-                onClick={() => editFile(plan)}
-              >
-                <Braces />
-              </button>
-              <button
-                className="quiet"
-                aria-label="Reset preview"
-                title="Reset preview"
-                onClick={() => confirm(true)}
-              >
-                <RotateCcw />
-              </button>
+              {view !== "pipeline" && (
+                <>
+                  <button
+                    className="quiet"
+                    aria-label="Open loop files"
+                    title="Open loop files"
+                    onClick={() => editFile(plan)}
+                  >
+                    <Braces />
+                  </button>
+                  <button
+                    className="quiet"
+                    aria-label="Reset preview"
+                    title="Reset preview"
+                    onClick={() => confirm(true)}
+                  >
+                    <RotateCcw />
+                  </button>
+                </>
+              )}
               <button
                 className="quiet"
                 aria-label="Toggle theme"
@@ -280,7 +328,9 @@ export function LoopStudio({ guide }: { guide: Guide }) {
               <button onClick={() => confirm(true)}>Reset preview</button>
             </div>
           )}
-          {view === "records" ? (
+          {view === "pipeline" ? (
+            <PipelinePanel />
+          ) : view === "records" ? (
             <Records
               store={data}
               loops={(op, id) => {
