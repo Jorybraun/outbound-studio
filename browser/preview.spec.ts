@@ -1769,7 +1769,14 @@ function watchExample() {
   };
 }
 
-async function picker(page: Page, read: () => string | null | Promise<string>) {
+async function picker(
+  page: Page,
+  written: string,
+  read: () => string | null | Promise<string>,
+) {
+  // Start with the exact file timestamp. Advance only once each read has settled.
+  await page.clock.install({ time: new Date(Date.parse(written) - 3600000) });
+  await page.clock.pauseAt(new Date(written));
   await page.exposeFunction("watchContents", read);
   await page.addInitScript(() => {
     Object.defineProperty(window, "showOpenFilePicker", {
@@ -1800,9 +1807,8 @@ test("follow a local work log through changes, a missed heartbeat and an operato
     process.env.STUDIO_TEST_WATCH === "1"
       ? JSON.parse(readFileSync("evidence/watch-running.json", "utf8"))
       : watchExample();
-  watch.written = new Date().toISOString();
   let reads = 0;
-  await picker(page, () => {
+  await picker(page, watch.written, () => {
     reads++;
     return JSON.stringify(watch);
   });
@@ -1820,23 +1826,28 @@ test("follow a local work log through changes, a missed heartbeat and an operato
 
   const scroller = log.locator(".wa-scroller");
   await scroller.evaluate((el) => el.scrollTo(0, 145));
-  await expect.poll(() => reads).toBeGreaterThan(1);
+  expect(reads).toBe(1);
+  await page.clock.fastForward(2000);
+  await expect.poll(() => reads).toBe(2);
   watch.seq++;
   watch.state = "blocked";
   watch.report.rounds.at(-1).research.available = 1;
+  await page.clock.fastForward(2000);
   await expect(status).toContainText("Operator blocked");
   await expect(review).toContainText("1 packet available");
   expect(await scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  // No new heartbeat. A previously valid file must age out on its own.
+  await page.clock.fastForward(101000);
+  await expect(status).toContainText("Stale file");
   watch.state = "running";
   watch.seq++;
-  watch.written = new Date(Date.now() - 101000).toISOString();
-  await expect(status).toContainText("Stale file");
-  watch.seq++;
-  watch.written = new Date().toISOString();
+  watch.written = await page.evaluate(() => new Date().toISOString());
+  await page.clock.fastForward(2000);
   await expect(status).toContainText("Update " + watch.seq + " at");
   await expect(status).not.toContainText("Stale file");
   watch.seq++;
   watch.state = "stopped";
+  await page.clock.fastForward(2000);
   await expect(status).toContainText("Operator stopped");
   await expect(button(page, "Follow local file")).toBeVisible();
   await button(page, "Close work log").click();
@@ -1849,7 +1860,7 @@ test("stop following on replaced, inconsistent or unreadable files and discard l
 }) => {
   const watch = { ...watchExample(), seq: 2 };
   let read: () => string | null | Promise<string> = () => JSON.stringify(watch);
-  await picker(page, () => read());
+  await picker(page, watch.written, () => read());
   await button(page, "Work log").click();
   const log = page.getByRole("dialog", { name: "Operator work log" });
   const follow = button(page, "Follow local file");
@@ -1868,6 +1879,7 @@ test("stop following on replaced, inconsistent or unreadable files and discard l
     await follow.click();
     await expect(status).toContainText("Checking for updates");
     read = () => next && JSON.stringify(next);
+    await page.clock.fastForward(2000);
     await expect(log.getByRole("alert")).toContainText("Following stopped");
     await expect(review).toContainText("3 packets available");
     await expect(follow).toBeVisible();
