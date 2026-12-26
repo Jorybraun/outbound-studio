@@ -186,6 +186,7 @@ export class BoardStore {
         const versions = roles.map((r) => r.posting).sort();
         const change = {
           stage: entry.stage,
+          ...(entry.directory ? { directory: entry.directory } : {}),
           selected: entry.selected,
           status: entry.status,
           reason: entry.reason,

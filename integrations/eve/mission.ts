@@ -272,6 +272,7 @@ export function workContext(book: Book) {
     "mission check",
     "mission paused",
     "missed checks",
+    "roles reviewed",
     "daily planned",
     "daily reached",
     "daily deferred",
@@ -355,6 +356,17 @@ export function status(book: Book, now = new Date()) {
     ...(recovery ? { recovery, requirements } : {}),
     ...(s.rewriteSessions ? { editContract } : {}),
     priorities: [
+      ...(s.discovery?.people?.ready &&
+      !s.paused &&
+      ["needs companies", "observing", "ready", "inconclusive"].includes(
+        s.phase,
+      )
+        ? [
+            "Review " +
+              s.discovery.people.ready +
+              " hiring matches in People using review-roles.",
+          ]
+        : []),
       ...(daily?.days[0]
         ? [
             daily.days[0].issue
@@ -549,6 +561,7 @@ export async function cycleMission(
         }
       }
     book.tick(now);
+    let reviewDeadline = Infinity;
     let parsed: ReturnType<typeof readFeed>;
     try {
       if (c.discovery) {
@@ -569,6 +582,11 @@ export async function cycleMission(
         }
         const material = compileSource(book, c, input.feed, now);
         s.discovery = material.summary;
+        for (const offer of material.requests)
+          reviewDeadline = Math.min(
+            reviewDeadline,
+            Date.parse(offer.item.expires),
+          );
         book.boards.save(token, material.records, at);
         // Honor explicit opt-outs even if every board is offline.
         book.honorHolds(material.cohort, true);
@@ -628,7 +646,10 @@ export async function cycleMission(
           earliest = Math.min(earliest, Date.parse(fact.observedAt));
       }
     s.sourceDeadline = new Date(
-      earliest + c.maxAgeHours * hour + 1,
+      Math.min(
+        reviewDeadline,
+        earliest + c.maxAgeHours * hour + (c.discovery?.people ? 0 : 1),
+      ),
     ).toISOString();
     currentRows = new Map(
       cohort.rows.map((row) => [row.id, rowKey(row, !!c.discovery)]),

@@ -1,3 +1,4 @@
+import { Directory } from "./people";
 import { fetchBoard } from "./board";
 import {
   boardKey,
@@ -11,7 +12,12 @@ import type { Book } from "./book";
 import type { Mission } from "./mission";
 import { z } from "zod";
 
-const envelope = z.strictObject({ evidence: z.unknown(), boards: z.unknown() });
+const envelope = z.strictObject({
+  evidence: z.unknown(),
+  boards: z.unknown(),
+  directory: z.unknown().optional(),
+  decisions: z.int().nonnegative().optional(),
+});
 export function compileSource(
   book: Book,
   config: Mission,
@@ -19,13 +25,28 @@ export function compileSource(
   now: Date,
 ) {
   const settings = discoverySchema.parse(config.discovery);
-  const { evidence, boards } = envelope.parse(source);
+  const { evidence, boards, directory, decisions } = envelope.parse(source);
+  if (settings.people && decisions !== book.people.revision())
+    throw Error("Review records changed.");
+  const mission = digest(config);
   const samples =
     settings.input.mode === "snapshots"
       ? parseSnapshots(settings, boards)
       : book.boards.samples(digest(config));
   return discover({
     config: settings,
+    ...(settings.people
+      ? {
+          directory: new Directory(
+            settings,
+            directory,
+            mission,
+            book.people.decisions(mission),
+            now,
+            config.maxAgeHours,
+          ),
+        }
+      : {}),
     samples,
     evidence,
     now,
@@ -138,7 +159,8 @@ export async function collect(
 }
 
 // The operator may read these documents privately. Neither discovery records
-// nor posting bodies enter an agent prompt, a summary report or the browser.
+// nor posting bodies enter planning or aggregate activity reports. People
+// displays only a separately exported local review sheet.
 export function leads(
   book: Book,
   config: Mission,
@@ -161,7 +183,18 @@ export function leads(
   return {
     summary: result.summary,
     companies: result.records.map(
-      ({ id, company, stage, status, reason, next, selected, row }) => ({
+      ({
+        id,
+        company,
+        stage,
+        status,
+        reason,
+        next,
+        selected,
+        row,
+        directory,
+      }) => ({
+        ...(directory ? { directory } : {}),
         id,
         company,
         stage,

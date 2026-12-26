@@ -20,6 +20,8 @@ Use **Test flow** to inspect the exact fields an enabled tool exposes for a fict
 
 [Source example](http://127.0.0.1:4179/agents.html#sources) shows how 2,175 fictional postings become 975 matched companies and 225 eligible for review. See which boards failed, which employers need evidence and what the agents completed. The [operator guide](integrations/eve/README.md#discover-hiring-signals) explains the private company sheet, local snapshots and separately authorized reads of registered Greenhouse and Ashby boards.
 
+[People](http://127.0.0.1:4179/agents.html#people) lets you check who owns a hiring team before research starts. Review the posting, two sources and the permitted route, then approve or decline a match. The [directory guide](integrations/eve/README.md#match-a-person-to-a-posting) explains private imports and applying decisions. The built-in example uses fictional people.
+
 [Compare audiences](http://127.0.0.1:4179/agents.html#audiences) shows why an overall gain can hide a decline. Switch between rounds to see the tools Eve gave each specialist. The [split experiment guide](integrations/eve/README.md#compare-two-audiences) explains how to declare the groups before a delegated mission. Results in the example are fictional.
 
 Open [Daily research plan](http://127.0.0.1:4179/agents.html#daily) to see how Eve used yesterday’s result, set a target and shared research across the two groups. The [optional director](integrations/eve/README.md#let-eve-plan-daily-research) controls how many companies enter research. The [local work log](integrations/eve/README.md#follow-the-local-work-log) can follow an explicitly selected supervisor file without serving the private database.

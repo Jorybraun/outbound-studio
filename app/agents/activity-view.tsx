@@ -90,6 +90,12 @@ function message(event: Activity["work"][number], sample: boolean) {
         : num(event.count ?? 0) + " hourly checks missed";
     case "day":
       return "Planned the day’s checks";
+    case "roles reviewed":
+      return (
+        "Reviewed " +
+        num(event.count ?? 0) +
+        (event.count === 1 ? " hiring match" : " hiring matches")
+      );
     case "research completed":
       return (
         "Completed research for " +
@@ -201,6 +207,49 @@ function Discovery({
         {num(data.duplicates)} duplicates removed · {num(data.ignored)} listings
         ignored
       </small>
+      {data.people && (
+        <section className="wa-people" aria-label="People checks">
+          <h4>People · {num(data.people.checked)} companies checked</h4>
+          <p>
+            {num(data.people.ready)} ready for review ·{" "}
+            {num(data.people.approved)} approved · {num(data.people.declined)}{" "}
+            declined
+          </p>
+          <FirstStops
+            rows={[
+              [
+                data.people.missing,
+                "Missing owner",
+                "Add verified evidence for this team.",
+              ],
+              [
+                data.people.ambiguous,
+                "Ambiguous owner",
+                "Resolve competing matches.",
+              ],
+              [
+                data.people.expired,
+                "Expired evidence",
+                "Refresh the dated sources.",
+              ],
+              [
+                data.people.unproven,
+                "Insufficient proof",
+                "Check two independent publishers.",
+              ],
+              [
+                data.people.restricted,
+                "Restricted route",
+                "Keep the restriction in place.",
+              ],
+            ]}
+          />
+          <small>
+            These counts cover directory checks only. A match still needs final
+            draft review.
+          </small>
+        </section>
+      )}
       {data.companies > data.matched && (
         <>
           <h4>Companies without a confirmed match</h4>
@@ -350,6 +399,26 @@ function Priorities({ report }: { report: Activity }) {
         </p>
       )}
       <p>{priority}</p>
+      {!!report.discovery?.people?.ready &&
+        ["observing", "ready", "needs companies", "inconclusive"].includes(
+          report.phase,
+        ) && (
+          <p>
+            Check {num(report.discovery.people.ready)}{" "}
+            {report.discovery.people.ready === 1
+              ? "hiring match"
+              : "hiring matches"}{" "}
+            in People.{" "}
+            {report.mode === "example" ? (
+              "This example uses fictional records."
+            ) : (
+              <>
+                Export the current sheet with{" "}
+                <code>review-roles mission.json</code>.
+              </>
+            )}
+          </p>
+        )}
       {budget && (
         <div className="wa-allowance">
           <small>Specialist sessions reserved</small>
@@ -652,12 +721,15 @@ export function ActivityView({
                         ? "Eve rolled back a change to step " + rolledBack.step
                         : sample && revoked
                           ? "A late opt-out put the next round on hold"
-                          : sample && report.discovery
-                            ? num(report.discovery.eligible) +
-                              " companies qualify for review"
-                            : revoked
-                              ? "An earlier result changed"
-                              : report.phase}
+                          : report.phase === "needs companies" &&
+                              report.discovery?.people?.ready
+                            ? "Hiring matches need review"
+                            : sample && report.discovery
+                              ? num(report.discovery.eligible) +
+                                " companies qualify for review"
+                              : revoked
+                                ? "An earlier result changed"
+                                : report.phase}
           </h2>
           <p>
             {comparing ? (
@@ -696,6 +768,14 @@ export function ActivityView({
               "B produced more qualified replies. A later opt-out raised its opt-out rate above A’s, so Eve restored the original baseline and withheld the " +
               num(report.rounds[1].intake.review) +
               " drafts in round 2."
+            ) : report.discovery?.people &&
+              report.phase === "needs companies" ? (
+              <>
+                {report.mode === "example" ? "In this fictional run, " : ""}
+                {num(report.discovery.people.checked)} companies checked.{" "}
+                {num(report.discovery.eligible)} qualified. More companies must
+                qualify before an experiment can start.
+              </>
             ) : sample && report.discovery ? (
               "From " +
               num(report.discovery.postings) +

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { test, expect, type Page } from "@playwright/test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 function button(page: Page, name: string) {
   return page.getByRole("button", { name, exact: true });
@@ -2059,4 +2059,253 @@ test("compare audience results and specialist tools across rounds without losing
   await button(page, "Close work log").click();
   await expect(page.getByLabel("Agent name")).toHaveValue(unsaved);
   await button(page, "Discard").click();
+});
+
+test("review hiring evidence, export two explicit decisions and clear the private sheet on close", async ({
+  page,
+}) => {
+  const report = JSON.parse(
+    readFileSync(
+      process.env.STUDIO_TEST_PEOPLE === "1"
+        ? "evidence/people-sheet.json"
+        : "app/agents/example-people.json",
+      "utf8",
+    ),
+  );
+  const [first, second] = report.items;
+  const people = page.getByRole("dialog", { name: "People" });
+  const detail = people.getByRole("region", { name: "Hiring evidence" });
+  const upload = (data: unknown) =>
+    people.getByLabel("Open People sheet").setInputFiles({
+      name: "sheet.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(data)),
+    });
+  const passage = detail.getByLabel("Supporting passage");
+  const confirm = detail.getByRole("checkbox");
+  const approve = button(page, "Approve match");
+  const download = button(page, "Download decisions");
+  const stored = () =>
+    page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
+
+  await page.goto("/agents.html#people");
+  await expect(people).toContainText("Fictional example");
+  await upload(report);
+  await expect(button(page, "Show example")).toBeVisible();
+  await expect(detail).toContainText(first.owner);
+  await expect(detail).toContainText(first.team);
+  await expect(detail).toContainText(
+    first.channel === "email" ? "Email" : "LinkedIn",
+  );
+  await expect(passage).toHaveValue(first.suggestion);
+  await expect(approve).toBeDisabled();
+  await expect(download).toBeDisabled();
+  await page.screenshot({ path: "evidence/people-review.png" });
+  for (const [i, proof] of first.proof.entries()) {
+    const source = detail.locator(".pe-source").nth(i);
+    await source.locator("summary").click();
+    await expect(source).toContainText(proof.source);
+    await expect(source).toContainText(proof.publisher);
+    await source.locator("summary").click();
+  }
+  const permission = detail.locator(".pe-source").nth(2);
+  await permission.locator("summary").click();
+  await expect(permission).toContainText(first.route.source);
+  await permission.locator("summary").click();
+  await passage.fill("This passage does not occur in the hiring evidence.");
+  await expect(detail.getByRole("alert")).toContainText("copied exactly");
+  await expect(confirm).toBeDisabled();
+  await expect(approve).toBeDisabled();
+  await detail.getByText("Read the full posting").click();
+  await expect(detail).toContainText(first.postingUrl);
+  await expect(people.getByRole("link")).toHaveCount(0);
+  await detail
+    .getByLabel("Posting description")
+    .evaluate((node: HTMLTextAreaElement, text: string) => {
+      const start = node.value.indexOf(text);
+      node.setSelectionRange(start, start + text.length);
+    }, first.suggestion);
+  await button(page, "Use selected text").click();
+  await expect(passage).toHaveValue(first.suggestion);
+  await detail.getByText("Read the full posting").click();
+  await confirm.check();
+  await approve.click();
+  await expect(detail).toContainText(second.company);
+  await expect(confirm).not.toBeChecked();
+  await button(page, "Decline").click();
+  await expect(people).toContainText(
+    "2 of " + report.items.length + " decided",
+  );
+  page.once("dialog", (d) => void d.dismiss());
+  await button(page, "Close People").click();
+  await expect(people).toBeVisible();
+  const malformed = structuredClone(report);
+  malformed.items[0].proof[1] = malformed.items[0].proof[0];
+  await upload(malformed);
+  await expect(people.getByRole("alert")).toContainText("queue is unchanged");
+  const received = page.waitForEvent("download");
+  await download.click();
+  const file = await received;
+  expect(file.suggestedFilename()).toBe("people-decisions.json");
+  const content = readFileSync(await file.path(), "utf8");
+  expect(JSON.parse(content)).toEqual({
+    format: "studio.role-decisions/v1",
+    mode: "example",
+    mission: report.mission,
+    items: [
+      { seal: first.seal, decision: "approve", quote: first.suggestion },
+      { seal: second.seal, decision: "decline" },
+    ],
+  });
+  writeFileSync("evidence/people-decisions.json", content);
+  await expect(people).toContainText(
+    "Example only. These decisions cannot be applied to a mission.",
+  );
+  await button(page, "Close People").click();
+  await expect(page).toHaveURL(/agents\.html$/);
+
+  if (process.env.STUDIO_TEST_PEOPLE_LOCAL === "1") {
+    // This sheet comes from an isolated CLI with a new database and fictional inputs.
+    const local = JSON.parse(
+      readFileSync("evidence/people-local.json", "utf8"),
+    );
+    expect(local.mode).toBe("local");
+    await button(page, "People").click();
+    await upload(local);
+    await expect(people).toContainText("Private sheet");
+    await expect(detail).toContainText(first.owner);
+    await confirm.check();
+    await approve.click();
+    await expect(detail).toContainText(second.owner);
+    await button(page, "Decline").click();
+    const pending = page.waitForEvent("download");
+    await download.click();
+    const exported = await pending;
+    await exported.saveAs("evidence/people-local-decisions.json");
+    await expect(people).toContainText(
+      "apply-roles mission.json people-decisions.json",
+    );
+    await button(page, "Close People").click();
+  }
+
+  const unsaved = "Keep this agent name";
+  await page.getByLabel("Agent name").fill(unsaved);
+  const before = await stored();
+  await button(page, "People").click();
+  await expect(page).toHaveURL(/#people$/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(people).toContainText("0 of ");
+  await expect(download).toBeDisabled();
+  await expect(people.getByLabel("Choose a role")).toBeVisible();
+  await expect(approve).toBeInViewport();
+  for (const area of [people, detail]) {
+    expect(await area.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true,
+    );
+  }
+  await page.screenshot({ path: "evidence/people-phone.png" });
+  await people.getByLabel("Choose a role").selectOption("1");
+  const privateSheet = structuredClone(report);
+  privateSheet.mode = "local";
+  const marker = "Private fictional owner";
+  privateSheet.items[0].owner = marker;
+  function stamp(at: number) {
+    privateSheet.asOf = new Date(at).toISOString();
+    for (const item of privateSheet.items) {
+      item.expires = new Date(at + 3600000).toISOString();
+      item.route.at = privateSheet.asOf;
+      for (const proof of item.proof) proof.at = privateSheet.asOf;
+      const { seal, ...fields } = item;
+      item.seal = createHash("sha256")
+        .update(JSON.stringify([privateSheet.mission, fields]))
+        .digest("hex");
+    }
+  }
+  stamp(Date.now() - 86400000);
+  await upload(privateSheet);
+  await expect(people.getByRole("alert")).toContainText("expired");
+  await expect(people).not.toContainText(marker);
+  stamp(Date.now() - 1000);
+  const altered = structuredClone(privateSheet);
+  altered.items[0].owner = "Unverified alternate";
+  await upload(altered);
+  await expect(people.getByRole("alert")).toContainText("evidence changed");
+  await expect(people).not.toContainText("Unverified alternate");
+  await upload(privateSheet);
+  await expect(people).toContainText("Private sheet");
+  await expect(detail).toContainText(marker);
+  await expect(people.getByRole("link")).toHaveCount(0);
+  expect(await stored()).toBe(before);
+  await button(page, "Close People").click();
+  await expect(people).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText(marker);
+  await button(page, "People").click();
+  await expect(people).toContainText("Fictional example");
+  await expect(people).not.toContainText(marker);
+  await button(page, "Close People").click();
+  expect(await stored()).toBe(before);
+  await expect(page.getByLabel("Agent name")).toHaveValue(unsaved);
+  await button(page, "Discard").click();
+});
+
+test("review hiring evidence totals in Work log without private records", async ({
+  page,
+}) => {
+  const fresh =
+    process.env.STUDIO_TEST_PEOPLE === "1" &&
+    existsSync("evidence/people-report.json");
+  const report = JSON.parse(
+    readFileSync(
+      fresh ? "evidence/people-report.json" : "app/agents/example-boards.json",
+      "utf8",
+    ),
+  );
+  if (!fresh)
+    report.discovery.people = {
+      checked: 28,
+      ready: 7,
+      approved: 5,
+      declined: 1,
+      missing: 3,
+      ambiguous: 2,
+      expired: 4,
+      unproven: 5,
+      restricted: 1,
+    };
+  const totals = report.discovery.people;
+  await page.goto("/agents.html#work-log");
+  const log = page.getByRole("dialog", { name: "Operator work log" });
+  const load = () =>
+    log.getByLabel("Open activity report").setInputFiles({
+      name: "report.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(report)),
+    });
+  await load();
+  const panel = log.getByRole("region", { name: "People checks" });
+  const sources = log.locator(".wa-discovery");
+  if (fresh) {
+    await expect(log).toContainText("Hiring matches need review");
+    await expect(log).toContainText("Reviewed 2 hiring matches");
+  }
+  await expect(sources).toBeVisible();
+  if ((await sources.getAttribute("open")) === null)
+    await sources.locator("summary").first().click();
+  await expect(panel).toContainText(
+    totals.checked.toLocaleString("en-US") + " companies checked",
+  );
+  await expect(panel).toContainText(
+    totals.ready.toLocaleString("en-US") + " ready for review",
+  );
+  await expect(panel).toContainText(
+    totals.approved.toLocaleString("en-US") + " approved",
+  );
+  expect(await panel.locator("dt").count()).toBe(
+    ["missing", "ambiguous", "expired", "unproven", "restricted"].filter(
+      (k) => totals[k] > 0,
+    ).length,
+  );
+  totals.checked++;
+  await load();
+  await expect(log.getByRole("alert")).toContainText("unchanged");
 });

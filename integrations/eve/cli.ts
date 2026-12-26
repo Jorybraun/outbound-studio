@@ -8,6 +8,8 @@ import { demo, demoSpecialist } from "./demo";
 import { permission } from "./queue";
 import { registry } from "./discovery-host";
 import { followSupervisor, LocalLog } from "./watch-file";
+import { ReviewError, reviewRoles, applyRoles } from "./people-review";
+import { peopleDrill } from "./people-drill";
 import { audienceDrill } from "./audience-drill";
 import { dailyDrill } from "./daily-drill";
 import { runFactoryDrill } from "./factory-drill";
@@ -32,6 +34,10 @@ import { start } from "../../app/agents/chain";
 const help = `Local Outbound Studio operator
 
   --work-log                           Let Studio follow a private local file during supervise
+  people-example                       Export a fictional role review sheet
+  people-report                        Show fictional directory decisions
+  review-roles <mission.json>          Export a private role review sheet
+  apply-roles <mission.json> <choices> Save checked local decisions
   audiences-report                     Rehearse two split-audience experiments offline
   daily-report                         Rehearse Eve's daily planning and research offline
   --allow-director                     Plan research with --allow-model --allow-specialists mission
@@ -127,6 +133,10 @@ async function main() {
     "rewrite-report": [0],
     "daily-report": [0],
     "audiences-report": [0],
+    "people-example": [0],
+    "people-report": [0],
+    "review-roles": [1],
+    "apply-roles": [2],
     "factory-report": [0],
     "inspect-patch": [1],
     "stop-patch": [1],
@@ -232,7 +242,18 @@ async function main() {
     throw new UsageError(
       "Use a registry fingerprint with cycle or supervise only.",
     );
-  if (op === "sources" || op === "leads") {
+  if (op === "people-example" || op === "people-report") {
+    if (Object.keys(values).length)
+      throw new UsageError("Omit flags from fictional examples.");
+    const drill = await peopleDrill();
+    return print(op === "people-example" ? drill.sheet : drill.activity);
+  }
+  if (
+    op === "sources" ||
+    op === "leads" ||
+    op === "review-roles" ||
+    op === "apply-roles"
+  ) {
     if (Object.keys(values).length)
       throw new UsageError("Use the mission file without permission flags.");
     const config = configuration(file);
@@ -241,6 +262,25 @@ async function main() {
     if (op === "sources") return print(registry(config));
     const book = new Book(config.workspace);
     try {
+      if (op === "review-roles") return print(reviewRoles(book, file));
+      if (op === "apply-roles") {
+        const raw = read(second);
+        if (Buffer.byteLength(raw) > 1024 * 1024)
+          throw new UsageError("The decision file exceeds 1 MiB.");
+        try {
+          return print(applyRoles(book, file, JSON.parse(raw)));
+        } catch (error) {
+          if (
+            error instanceof ReviewError ||
+            error instanceof SyntaxError ||
+            error instanceof z.ZodError
+          )
+            throw error;
+          throw new ReviewError(
+            "Could not save these choices. Check the current sheet, exact passages and prior decisions.",
+          );
+        }
+      }
       return print(readLeads(book, file, second));
     } finally {
       book.close();
@@ -548,7 +588,8 @@ async function main() {
   }
 }
 main().catch((e) => {
-  if (e instanceof UsageError) console.error(e.message);
+  if (e instanceof UsageError || e instanceof ReviewError)
+    console.error(e.message);
   else if (e instanceof SyntaxError)
     console.error("Invalid JSON. Check input syntax.");
   else if (e instanceof z.ZodError)

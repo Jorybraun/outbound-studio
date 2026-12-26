@@ -1,0 +1,128 @@
+{
+  "format": "studio.role-sheet/v1",
+  "mode": "example",
+  "mission": "bdc3c35683cc37ffdd9c34680b1a813dfb8e93752fd8c849993b06482398b8a9",
+  "asOf": "2026-01-02T00:00:00.000Z",
+  "items": [
+    {
+      "binding": "ed381a9eb8503e491f842dbb094c5164ac158b52bc7635f131a9d2aedc067935",
+      "company": "Sample Systems 0",
+      "title": "Forward deployed engineer",
+      "location": "London, UK",
+      "team": "Deployment",
+      "description": "Build and deploy production software alongside customers in their own environments.",
+      "suggestion": "Build and deploy production software alongside customers in their own environments.",
+      "owner": "Morgan Vale",
+      "postingUrl": "https://careers.example.invalid/fictional-0/roles/101",
+      "proof": [
+        {
+          "source": "https://team.example.invalid/0",
+          "publisher": "employer",
+          "at": "2026-01-02T00:00:00.000Z"
+        },
+        {
+          "source": "https://profiles.example.invalid/0",
+          "publisher": "association",
+          "at": "2026-01-02T00:00:00.000Z"
+        }
+      ],
+      "channel": "linkedin",
+      "route": {
+        "source": "https://directory.example.invalid/0",
+        "at": "2026-01-02T00:00:00.000Z"
+      },
+      "expires": "2026-01-05T00:00:00.000Z",
+      "seal": "6673e01c3da412873c902d77b2f447288b860eda97bd5b4aa9c6821345b1d804"
+    },
+    {
+      "binding": "a802491633fbdf01b9806ff5b63f348b6b251d398a8e4a35455b98051cc612b5",
+      "company": "Sample Systems 1",
+      "title": "Forward deployed engineer",
+      "location": "London, UK",
+      "team": "Deployment",
+      "description": "Build and deploy production software alongside customers in their own environments.",
+      "suggestion": "Build and deploy production software alongside customers in their own environments.",
+      "owner": "Sam Rowan",
+      "postingUrl": "https://careers.example.invalid/fictional-1/roles/101",
+      "proof": [
+        {
+          "source": "https://team.example.invalid/1",
+          "publisher": "employer",
+          "at": "2026-01-02T00:00:00.000Z"
+        },
+        {
+          "source": "https://profiles.example.invalid/1",
+          "publisher": "association",
+          "at": "2026-01-02T00:00:00.000Z"
+        }
+      ],
+      "channel": "linkedin",
+      "route": {
+        "source": "https://directory.example.invalid/1",
+        "at": "2026-01-02T00:00:00.000Z"
+      },
+      "expires": "2026-01-05T00:00:00.000Z",
+      "seal": "6581272912f96b40cebeb579d52f793e178c522c8c11d61de587fb03d261cae7"
+    },
+    {
+      "binding": "7ed29cae03ba935135c86caf4435363ddb1511e3570226e16a4731a623ac6920",
+      "company": "Sample Systems 2",
+      "title": "Forward deployed engineer",
+      "location": "London, UK",
+      "team": "Deployment",
+      "description": "Build and deploy production software alongside customers in their own environments.",
+      "suggestion": "Build and deploy production software alongside customers in their own environments.",
+      "owner": "Cameron Holt",
+      "postingUrl": "https://careers.example.invalid/fictional-2/roles/101",
+      "proof": [
+        {
+          "source": "https://team.example.invalid/2",
+          "publisher": "employer",
+          "at": "2026-01-02T00:00:00.000Z"
+        },
+        {
+          "source": "https://profiles.example.invalid/2",
+          "publisher": "association",
+          "at": "2026-01-02T00:00:00.000Z"
+        }
+      ],
+      "channel": "linkedin",
+      "route": {
+        "source": "https://directory.example.invalid/2",
+        "at": "2026-01-02T00:00:00.000Z"
+      },
+      "expires": "2026-01-05T00:00:00.000Z",
+      "seal": "93faf103536fd1b7517b92c73985566e6301c1fdf49716100be94cd293067f4b"
+    },
+    {
+      "binding": "c707329adea7577ca1b1c7cc25362b6526ff093ef13fdbd0b546ee1dc5c56dbd",
+      "company": "Sample Systems 3",
+      "title": "Forward deployed engineer",
+      "location": "London, UK",
+      "team": "Deployment",
+      "description": "Build and deploy production software alongside customers in their own environments.",
+      "suggestion": "Build and deploy production software alongside customers in their own environments.",
+      "owner": "Jordan Ellis",
+      "postingUrl": "https://careers.example.invalid/fictional-3/roles/101",
+      "proof": [
+        {
+          "source": "https://team.example.invalid/3",
+          "publisher": "employer",
+          "at": "2026-01-02T00:00:00.000Z"
+        },
+        {
+          "source": "https://profiles.example.invalid/3",
+          "publisher": "association",
+          "at": "2026-01-02T00:00:00.000Z"
+        }
+      ],
+      "channel": "linkedin",
+      "route": {
+        "source": "https://directory.example.invalid/3",
+        "at": "2026-01-02T00:00:00.000Z"
+      },
+      "expires": "2026-01-05T00:00:00.000Z",
+      "seal": "019073e97e2fc74ea5f3b9abdca35a75229bebe0f50ce270b63edd2942f4fe04"
+    }
+  ]
+}

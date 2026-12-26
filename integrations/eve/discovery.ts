@@ -1,3 +1,5 @@
+import { emptyPeople, type PeopleSummary } from "../../app/agents/people";
+import type { Directory, Request } from "./people";
 import { titleKey } from "./factory-policy";
 import { z } from "zod";
 import { start } from "../../app/agents/chain";
@@ -42,6 +44,7 @@ const unique = (values: string[]) => new Set(values).size === values.length;
 export const discoverySchema = z
   .strictObject({
     titles: z.array(text).min(1).max(20),
+    people: z.literal("directory").optional(),
     targets: z.array(account).min(1).max(10000),
     input: z.discriminatedUnion("mode", [
       z.strictObject({ mode: z.literal("snapshots") }),
@@ -325,6 +328,7 @@ export function discover(input: {
   now: Date;
   maxAgeHours: number;
   guard: (cohort: Cohort) => Cohort;
+  directory?: Directory;
 }) {
   const { config, samples, now, maxAgeHours } = input;
   const evidence = evidenceSchema.parse(input.evidence);
@@ -375,6 +379,11 @@ export function discover(input: {
     now.getTime() - Date.parse(date) < maxAgeHours * 3600000;
   const asOf = now.toISOString();
   const rows: Row[] = [];
+  const selected = new Map<string, Match>();
+  const requests: Request[] = [];
+  if (config.people && !input.directory)
+    throw Error("Missing private people directory.");
+  if (input.directory) summary.people = emptyPeople();
   const results = config.targets.map((target) => {
     const matches: Match[] = [];
     let incomplete = false,
@@ -447,6 +456,7 @@ export function discover(input: {
           ? "unmatched"
           : "empty";
     summary[stage]++;
+    if (best && input.directory) selected.set(target.id, best.m);
     rows.push(best?.row ?? resolveRow(target, auth, undefined, asOf, good));
     return {
       id: target.id,
@@ -464,6 +474,47 @@ export function discover(input: {
   });
   const cohort: Cohort = { format: "studio.cohort/v1", asOf, rows };
   const safe = input.guard(cohort);
+  const owners = new Map<
+    string,
+    { state: Exclude<keyof PeopleSummary, "checked">; personId?: string }
+  >();
+  // Only unresolved roles that pass every earlier check are eligible.
+  // A human-supplied posting review remains authoritative, even if incomplete.
+  if (input.directory && summary.people) {
+    for (const [i, row] of safe.rows.entries()) {
+      const match = selected.get(row.id),
+        account = accounts.get(row.id);
+      if (
+        !match ||
+        !account ||
+        account.reviews?.some((r) => r.posting === match.version) ||
+        !["hold", "policy", "signal", "fresh", "live", "uk"].every(
+          (key) => row.evidence[key].status === "verified",
+        )
+      )
+        continue;
+      const linked = input.directory.lookup(account, row.company, match);
+      owners.set(row.id, {
+        state: linked.state,
+        ...(linked.personId ? { personId: linked.personId } : {}),
+      });
+      summary.people.checked++;
+      summary.people[linked.state]++;
+      if (linked.request) requests.push(linked.request);
+      if (linked.review) {
+        const reviewed = resolveRow(
+          known.get(row.id)!,
+          { ...account, reviews: [linked.review] },
+          match,
+          asOf,
+          good,
+        );
+        reviewed.evidence.conflict.source =
+          "Directory decision " + linked.binding;
+        safe.rows[i] = rows[i] = reviewed;
+      }
+    }
+  }
   const { decisions } = assess(start(), safe);
   const records = results.map((entry, i) => {
     const decision = decisions[i];
@@ -478,6 +529,7 @@ export function discover(input: {
     }
     return {
       ...entry,
+      ...(owners.has(entry.id) ? { directory: owners.get(entry.id) } : {}),
       row: safe.rows[i],
       status: entry.stage === "matched" ? decision.status : entry.stage,
       reason: decision.reason,
@@ -491,7 +543,12 @@ export function discover(input: {
               : decision.next,
     };
   });
-  return { cohort, records, summary: discoverySummary.parse(summary) };
+  return {
+    cohort,
+    records,
+    requests,
+    summary: discoverySummary.parse(summary),
+  };
 }
 export type DiscoveryResult = ReturnType<typeof discover>;
 

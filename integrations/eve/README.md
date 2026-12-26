@@ -290,6 +290,56 @@ In [the evidence schema](discovery.ts), each account uses the registry `id`. Att
 
 A company contributes at most one candidate to a round. The operator prefers the best-supported match, then the title order, then the stable posting fingerprint. It rechecks source freshness and the assigned role, owner and route before exposing an existing packet. An outage withholds the result until the same evidence is valid again. A saved suppression survives a refresh.
 
+### Match a person to a posting
+
+Open [People](http://127.0.0.1:4179/agents.html#people) to inspect four fictional matches. Expand each source and **Read the full posting**. Check who owns the team, whether the evidence agrees, and whether the route is permitted. Select the exact passage about writing production software with customers. **Use selected text** replaces the suggestion. A reviewer can confirm and approve the match, decline it, or leave it pending. **Download decisions** includes only explicit choices. The example file cannot update a local mission.
+
+For a **new** discovery mission, add `"people": "directory"` inside `discovery`. Use the registry, snapshots and operator inputs above. Keep the dated suppression and supplier checks in **hiring-evidence.json**. Leave `reviews` absent for postings you want to review through People. A manual review of the same posting takes precedence, even if incomplete.
+
+Place **people.json** beside the mission, outside Git. This small [directory](people.ts) illustrates the format with fictional references and historical dates. Supply your own verified data and actual UTC check times. Studio never looks up the person, opens evidence links or guesses an address.
+
+```json
+{
+  "format": "studio.people/v1",
+  "people": [{
+    "id": "owner-0",
+    "companyId": "firm-0",
+    "team": "Deployment",
+    "name": "Morgan Vale",
+    "responsibility": "confirmed",
+    "checkedAt": "2026-01-02T00:00:00Z",
+    "proof": [
+      {"publisher":"employer","source":"https://team.example.invalid/0","at":"2026-01-02T00:00:00Z"},
+      {"publisher":"association","source":"https://profiles.example.invalid/0","at":"2026-01-02T00:00:00Z"}
+    ],
+    "route": {
+      "recipient":"Morgan Vale", "kind":"linkedin", "direct":true, "permitted":true,
+      "source":"https://directory.example.invalid/0", "at":"2026-01-02T00:00:00Z"
+    }
+  }]
+}
+```
+
+Each ID must be unique. Use `unresolved` or `withdrawn` for responsibility when appropriate. Each selected opening must pass the earlier company checks, including holds, location and freshness. Studio looks for exactly one entry for the employer and hiring team. It checks two distinct publisher IDs and hosts, fresh dates within `maxAgeHours`, and a permitted direct route for the same named recipient. A person still needs to confirm that these references prove responsibility. The work log counts companies with missing or competing owners, expired or insufficient proof, and restricted routes. Inspect the private `leads` record for a particular company.
+
+Run these commands from `integrations/eve`. Replace the paths with a private local folder. After the first two commands, open **Open sheet** in People on localhost, review the matches, and save the downloaded decisions in that folder.
+
+```sh
+umask 077
+npm run --silent studio -- cycle /path/to/mission.json
+npm run --silent studio -- review-roles /path/to/mission.json > /path/to/roles.json
+```
+
+```sh
+npm run --silent studio -- apply-roles /path/to/mission.json /path/to/people-decisions.json
+npm run --silent studio -- cycle /path/to/mission.json
+npm run --silent studio -- leads /path/to/mission.json firm-0
+```
+
+The browser keeps private rows in memory only. Protect the downloaded files. A sheet contains up to 100 current matches. Each approval needs a verbatim 24–700 character passage. The operator checks the exact posting, person, displayed sources, clearance and route again. A stale choice rejects the batch. Reopen a fresh export after a successful cycle. Replaying an identical decision is safe. A decline persists for that posting and person. Changing the evidence can require new approval. Repeat the export for the next batch.
+
+The private SQLite store retains decisions and company history. The work log gets totals only. An active **supervise** process detects new decisions on its next poll and rechecks the records. Without supervision, run **cycle** explicitly. Experiment size, model access, specialist grants, holds and review of the exact draft still apply. A role decision never authorizes outreach.
+
 ### Optional public board reads
 
 Only after approval, configure a new mission with a reviewed employer registry and an input such as `{"mode":"public","refreshHours":3,"daily":5,"total":50}`. This mode uses a SQLite cache in place of **board-snapshots.json**. Keep the other files. Review the exact mission and the fingerprint from **Sources**. To authorize those reads for one invocation, append `--allow-boards <fingerprint>` to **cycle** or **supervise**. Without the grant the operator can inspect cached results only. A changed mission invalidates the grant.

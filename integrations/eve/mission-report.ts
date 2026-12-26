@@ -77,6 +77,9 @@ function snapshot(book: Book, mode: Activity["mode"]) {
       case "controller error":
         work.push({ at, action: "controller" });
         break;
+      case "roles reviewed":
+        work.push({ at, action, count: payload.approved + payload.declined });
+        break;
       case "research completed":
       case "research failed":
       case "research interrupted":

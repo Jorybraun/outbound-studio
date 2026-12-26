@@ -3,6 +3,7 @@ import { useEffect, useState, useRef, useMemo } from "react";
 import {
   ArrowLeft,
   History,
+  Users,
   ChevronDown,
   Braces,
   Check,
@@ -32,6 +33,8 @@ import { ActivityView } from "./activity-view";
 import { MissionExport, downloadJSON } from "./mission-export";
 import "./editor.css";
 import "./activity.css";
+import { PeopleView } from "./people-view";
+import "./people.css";
 function FlowFile({
   graph,
   close,
@@ -163,6 +166,7 @@ export default function Builder() {
     | "factory"
     | "daily"
     | "audiences"
+    | "people"
     | null
   >(null);
   useEffect(() => {
@@ -175,7 +179,8 @@ export default function Builder() {
           tab === "rewrite" ||
           tab === "factory" ||
           tab === "daily" ||
-          tab === "audiences"
+          tab === "audiences" ||
+          tab === "people"
           ? tab
           : null,
       );
@@ -302,6 +307,26 @@ export default function Builder() {
       warn(e instanceof Error ? e.message : "Check the flow.");
     }
   }
+  function closePanel() {
+    if (
+      [
+        "#work-log",
+        "#sources",
+        "#recovery",
+        "#rewrite",
+        "#factory",
+        "#daily",
+        "#audiences",
+        "#people",
+      ].includes(window.location.hash)
+    )
+      history.replaceState(
+        null,
+        "",
+        window.location.pathname + window.location.search,
+      );
+    openLog(null);
+  }
   if (!ready) return <main className="loading">Opening the canvas…</main>;
   return (
     <main className="ac" data-theme={dark ? "dark" : "light"}>
@@ -315,6 +340,15 @@ export default function Builder() {
         <span className="slash">/</span>
         <span className="crumb">Agent builder</span>
         <div className="push line">
+          <button
+            className="quiet wa-button"
+            onClick={() => {
+              history.replaceState(null, "", "#people");
+              openLog("people");
+            }}
+          >
+            <Users /> People
+          </button>
           <button
             className="quiet wa-button"
             onClick={() => openLog("work-log")}
@@ -538,31 +572,17 @@ export default function Builder() {
           </aside>
         )}
       </div>
-      {log && (
-        <ActivityView
-          graph={flow.graph}
-          key={log}
-          initial={log}
-          close={() => {
-            if (
-              [
-                "#work-log",
-                "#sources",
-                "#recovery",
-                "#rewrite",
-                "#factory",
-                "#daily",
-                "#audiences",
-              ].includes(window.location.hash)
-            )
-              history.replaceState(
-                null,
-                "",
-                window.location.pathname + window.location.search,
-              );
-            openLog(null);
-          }}
-        />
+      {log === "people" ? (
+        <PeopleView close={closePanel} />
+      ) : (
+        log && (
+          <ActivityView
+            graph={flow.graph}
+            key={log}
+            initial={log}
+            close={closePanel}
+          />
+        )
       )}
       {choosing && (
         <Workflows

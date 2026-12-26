@@ -43,6 +43,12 @@ function inputs(book: Book, file: string) {
     feed: discover
       ? {
           evidence: json(join(folder, "hiring-evidence.json")),
+          ...(discover.people
+            ? {
+                directory: json(join(folder, "people.json")),
+                decisions: book.people.revision(),
+              }
+            : {}),
           boards:
             discover.input.mode === "snapshots"
               ? json(join(folder, "board-snapshots.json"))
@@ -63,7 +69,7 @@ type Host = {
   signal?: AbortSignal;
 };
 
-function checkpoint(book: Book, file: string, options: Host) {
+export function checkpoint(book: Book, file: string, options: Host) {
   const source = inputs(book, file);
   const config = missionSchema.parse(source.config);
   const original = digest(source);

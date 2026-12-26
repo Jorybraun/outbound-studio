@@ -1,4 +1,5 @@
 import { arm, audiencesSchema, validAudiences } from "./audiences";
+import { peopleSummary } from "./people";
 import { z } from "zod";
 import { dailySchema } from "./daily";
 import { factorySchema } from "./factory";
@@ -44,6 +45,7 @@ export const discoverySummary = z
     missing: n,
     postings: n,
     titleConflicts: n.optional(),
+    people: peopleSummary.optional(),
     ignored: n,
     duplicates: n,
     matching: n,
@@ -80,6 +82,10 @@ export const discoverySummary = z
       v.boards === v.healthy + v.failed + v.stale + v.missing &&
       v.matching + (v.titleConflicts ?? 0) <= v.postings &&
       v.matched <= v.matching &&
+      (!v.people ||
+        (v.people.checked <= v.matched &&
+          v.people.approved <= v.eligible + v.held &&
+          v.people.checked - v.people.approved <= v.research)) &&
       v.companies <= v.boards &&
       v.companies - v.unavailable <= v.healthy &&
       v.unavailable <= v.boards - v.healthy &&
@@ -199,6 +205,7 @@ export const activitySchema = z
             "suspend",
             "resume",
             "controller",
+            "roles reviewed",
             "research completed",
             "research failed",
             "research interrupted",

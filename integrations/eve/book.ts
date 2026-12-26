@@ -4,6 +4,7 @@ import {
   type Evaluated,
   freezeSplit,
 } from "./audience";
+import { PeopleStore } from "./people-store";
 import { DailyStore } from "./daily-store";
 import { FactoryStore } from "./factory-store";
 import { RecoveryStore } from "./recovery-store";
@@ -51,6 +52,7 @@ const time = () => new Date().toISOString();
 export class ThinArm extends Error {}
 export class Book {
   private db: DatabaseSync;
+  readonly people: PeopleStore;
   readonly daily: DailyStore;
   readonly factory: FactoryStore;
   readonly recovery: RecoveryStore;
@@ -80,6 +82,12 @@ export class Book {
    CREATE TABLE IF NOT EXISTS log(seq INTEGER PRIMARY KEY,workspace TEXT,at TEXT,job TEXT,action TEXT,payload TEXT);
    CREATE TABLE IF NOT EXISTS lessons(workspace TEXT,campaign TEXT,result TEXT,PRIMARY KEY(workspace,campaign));
   `);
+    this.people = new PeopleStore(
+      this.db,
+      this.workspace,
+      (run) => this.transaction(run),
+      (details) => this.note("mission", "roles reviewed", details),
+    );
     this.factory = new FactoryStore(this.db, this.workspace, (run) =>
       this.transaction(run),
     );

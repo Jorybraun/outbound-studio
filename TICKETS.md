@@ -310,3 +310,17 @@ Every change starts with a ticket. A proposal records an idea and its acceptance
 
 - In the existing Work log let an operator compare the same two audiences across rounds and see the proposed branch tools, qualified conversations by assignment, exposure, harms, promotion constraints and the next decision. Use the same aggregate for imports and a linked offline example. Keep definitions and the current editor separate from chart data. Do not disclose raw records.
 - Verify on desktop and phone, including a fresh operator export, malformed imports, switching examples and preserving unsaved edits.
+
+## OS-041 · Use a private People sheet to qualify new roles
+
+**Selected.** Owner — Studio discovery and Eve supervisor. Write paths TICKETS.md, README.md, docs/operator-goal.md, integrations/eve/{README.md,people*.ts,book.ts,board-store.ts,discovery.ts,discovery-host.ts,mission.ts,mission-report.ts,supervise.ts,cli.ts,cli.test.ts}, app/agents/{people.ts,activity.ts,example-people.json} and ignored evidence/ on prototype/loop-preview.
+
+- For an opted-in employer registry, read a separate, private, verified people directory. Bind a current exact team, one named responsible person, two independent current publisher references and a permitted direct route to the exact company and role. Respect all earlier checks, holds, explicit posting reviews and conflicts. Count each company once. Suggest a verbatim role passage for review. Do not infer authorization from a title or a suggestion.
+- Produce a private review sheet, accept explicit bounded decisions after rechecking the original source and approval identity, and persist the reviewed person, exact posting and decision privately. Keep decisions idempotent. Withdraw stale and conflicting assignments. Supervision must observe changes without granting new permissions. Send only aggregate totals into planning and activity. Keep the established specialist permissions and mandatory final draft review. Exercise offline detection, decision, restart, revalidation, deadlines, evidence withdrawal, human holds, tool routing and a fresh Studio round trip with fictional inputs. No external calls, personal data collection, spending, publishing, auto-send or persistent service installation.
+
+## OS-042 · Review hiring evidence and see what prevents qualification
+
+**Selected.** Owner — Studio editor. Write paths app/agents/{people-view.tsx,people.css,page.tsx,activity-view.tsx,activity.css}, browser/preview.spec.ts and ignored evidence/ on prototype/loop-preview.
+
+- Let an operator inspect a private review sheet, see the supporting passage, owner, evidence and permission, select a verbatim passage, approve or decline an individual match and export only explicit decisions. Keep unsaved agent edits. Render private text in memory only and make no network requests. Distinguish the offline example and the operator's local file. Surface aggregate owner-resolution counts in the Work log.
+- Verify desktop, phone, invalid files, a rejected quote, export and clearing private data. No browser grants or delivery controls.
