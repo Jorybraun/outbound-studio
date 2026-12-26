@@ -8,6 +8,7 @@ import { demo, demoSpecialist } from "./demo";
 import { permission } from "./queue";
 import { registry } from "./discovery-host";
 import { followSupervisor, LocalLog } from "./watch-file";
+import { audienceDrill } from "./audience-drill";
 import { dailyDrill } from "./daily-drill";
 import { runFactoryDrill } from "./factory-drill";
 import { inspectReview, projectRoot } from "./factory-git";
@@ -31,6 +32,7 @@ import { start } from "../../app/agents/chain";
 const help = `Local Outbound Studio operator
 
   --work-log                           Let Studio follow a private local file during supervise
+  audiences-report                     Rehearse two split-audience experiments offline
   daily-report                         Rehearse Eve's daily planning and research offline
   --allow-director                     Plan research with --allow-model --allow-specialists mission
   factory-report                       Reproduce and repair a title bug offline
@@ -124,6 +126,7 @@ async function main() {
     "recovery-report": [0],
     "rewrite-report": [0],
     "daily-report": [0],
+    "audiences-report": [0],
     "factory-report": [0],
     "inspect-patch": [1],
     "stop-patch": [1],
@@ -291,6 +294,7 @@ async function main() {
     op === "recovery-report" ||
     op === "rewrite-report" ||
     op === "daily-report" ||
+    op === "audiences-report" ||
     op === "factory-report" ||
     op === "rewrite-example"
   ) {
@@ -298,6 +302,7 @@ async function main() {
       throw new UsageError(
         "Drill uses an isolated fixture workspace. Omit flags.",
       );
+    if (op === "audiences-report") return print(await audienceDrill());
     if (op === "daily-report") return print(await dailyDrill());
     if (op === "factory-report")
       return print((await runFactoryDrill()).activity);

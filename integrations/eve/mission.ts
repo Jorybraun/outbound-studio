@@ -1,4 +1,12 @@
 import { z } from "zod";
+import {
+  split,
+  partition,
+  audienceRules,
+  routeHistory,
+  requireRevision,
+} from "./audience";
+import { minimumPerArm } from "../../app/agents/audiences";
 import { discoverySummary } from "../../app/agents/activity";
 import { discoverySchema, rowKey, evidenceSchema } from "./discovery";
 import { compileSource } from "./discovery-host";
@@ -21,6 +29,7 @@ export const missionSchema = z
     source: feedSchema,
     discovery: discoverySchema.optional(),
     workflow: graphSchema.optional(),
+    audienceTest: split.optional(),
     objective: z.string().trim().min(5).max(2400),
     days: z.int().min(1).max(365),
     directorSessions: limits.optional(),
@@ -37,6 +46,20 @@ export const missionSchema = z
       .max(100),
   })
   .superRefine((c, ctx) => {
+    if (
+      c.audienceTest &&
+      (c.workflow ||
+        !c.tools.includes("role_source") ||
+        !c.tools.includes("team_owner") ||
+        !c.specialistSessions ||
+        c.specialistSessions.daily < 3)
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["audienceTest"],
+        message:
+          "Split research needs a delegated graph, role_source, team_owner and a budget for three specialists.",
+      });
     if (c.directorSessions && !c.specialistSessions)
       ctx.addIssue({
         code: "custom",
@@ -205,19 +228,24 @@ const contextRules = {
 };
 const requiredCoverage = 0.8;
 const fingerprint = (r: ReturnType<Book["outcome"]>) =>
-  digest([r.decision, r.arms, r.unmatched]);
+  digest([
+    r.decision,
+    r.arms,
+    r.unmatched,
+    ...(r.audiences ? [r.audiences] : []),
+  ]);
 const copy = (g: Graph) =>
   digest(
     g.nodes.filter((n) => n.kind === "draft").map((n) => [n.subject, n.body]),
   );
-function lesson(book: Book, id: string, at: string) {
-  const plan = book.get(id),
-    r = book.outcome(id, at);
+function lesson(plan: Campaign, r: ReturnType<Book["outcome"]>) {
+  const id = plan.id;
   return {
     id,
     decision: r.decision,
     reason: r.reason,
     hypothesis: plan.hypothesis,
+    ...(r.audiences ? { audiences: r.audiences } : {}),
     arms: r.arms,
     closesAt: r.closesAt,
     revisionA: plan.experiment.revisionA,
@@ -370,7 +398,9 @@ export function status(book: Book, now = new Date()) {
     ...s,
     overdue:
       !!s.lastCheck && now.getTime() - Date.parse(s.lastCheck) > 2 * hour,
-    results: s.trials.map((t) => lesson(book, t.id, at)),
+    results: s.trials.map((t) =>
+      lesson(book.get(t.id), book.outcome(t.id, at)),
+    ),
     work: book.history(40),
   };
 }
@@ -614,10 +644,41 @@ export async function cycleMission(
     let baseline = root(c).graph;
     const retired = new Set([copy(baseline)]);
     const learned: object[] = [];
+    let lastRoutes: ReturnType<typeof routeHistory> | undefined;
+    let previousResult: ReturnType<Book["outcome"]>["audiences"];
+    const templates = (g: Graph) =>
+      g.nodes.flatMap((n) =>
+        n.kind === "draft"
+          ? [
+              digest(
+                [n.subject, n.body].map((t) =>
+                  t.toLowerCase().replace(/\s+/g, " "),
+                ),
+              ),
+            ]
+          : [],
+      );
+    const pastTemplates = new Set(templates(baseline));
     for (const t of s.trials) {
       const trial = book.get(t.id),
         r = book.outcome(t.id, at);
       retired.add(copy(trial.candidate));
+      if (c.audienceTest) {
+        if (
+          !t.seal ||
+          t.seal !== digest(trial) ||
+          !trial.audienceTest ||
+          digest(trial.audienceTest.split) !== digest(c.audienceTest) ||
+          !r.audiences
+        )
+          return finish(
+            "controller blocked",
+            "The saved audience plan differs from the registered experiment.",
+          );
+        lastRoutes = routeHistory(trial.candidate);
+        previousResult = r.audiences;
+        for (const key of templates(trial.candidate)) pastTemplates.add(key);
+      }
       const evidence = fingerprint(r);
       if (t.learned && t.learned !== evidence) {
         s.baseline = trial.experiment.revisionA;
@@ -648,6 +709,7 @@ export async function cycleMission(
           },
         );
       if (
+        r.audiences?.guard === "coverage" ||
         (r.decision === "inconclusive" &&
           r.arms.A.hardBounces +
             r.arms.B.hardBounces +
@@ -668,7 +730,7 @@ export async function cycleMission(
         );
       baseline = r.decision === "B" ? trial.candidate : trial.baseline;
       s.baseline = compile(baseline).revision;
-      learned.push(lesson(book, t.id, at));
+      learned.push(lesson(trial, r));
       if (!t.learned) {
         t.learned = evidence;
         if (r.decision !== "inconclusive") t.selected = r.decision;
@@ -739,7 +801,20 @@ export async function cycleMission(
       skipped: cohort.rows.length - pool.rows.length,
       ...analysis.summary,
     };
-    const poolKey = digest(eligible.map((d) => d.id).sort());
+    const ids = eligible.map((d) => d.id).sort();
+    const groups = c.audienceTest
+      ? partition(snapshot, ids, c.audienceTest)
+      : undefined;
+    const poolKey = digest(groups ?? ids);
+    if (
+      groups &&
+      Math.min(groups.focus.length, groups.rest.length) < 2 * minimumPerArm
+    )
+      return finish(
+        "needs companies",
+        "Supply at least 60 eligible companies from each audience before requesting a comparison.",
+        metrics,
+      );
     if (eligible.length < 60 || s.smallPool === poolKey)
       return finish(
         "needs companies",
@@ -822,10 +897,25 @@ export async function cycleMission(
         signal: input.signal,
         baseline,
         copyOnly: !!c.workflow,
+        ...(c.audienceTest
+          ? { audience: { split: c.audienceTest, tools: c.tools } }
+          : {}),
         at,
         lessons: learned.slice(-12),
         context: {
           rules: contextRules,
+          ...(groups
+            ? {
+                audiences: {
+                  rules: audienceRules,
+                  lastProposal: lastRoutes,
+                  eligible: {
+                    focus: groups.focus.length,
+                    rest: groups.rest.length,
+                  },
+                },
+              }
+            : {}),
           ...(c.repairSessions
             ? {
                 requirements,
@@ -876,6 +966,14 @@ export async function cycleMission(
             )
           )
             throw Error("Use only the granted tools.");
+          if (c.audienceTest) {
+            if (templates(graph).some((key) => pastTemplates.has(key)))
+              throw Error(
+                "Submit new copy in both audiences. An earlier template was repeated.",
+              );
+            if (lastRoutes && previousResult)
+              requireRevision(graph, lastRoutes, previousResult);
+          }
           if (retired.has(copy(graph)))
             throw Error(
               "Propose a new draft, distinct from earlier revisions.",
@@ -902,7 +1000,9 @@ export async function cycleMission(
         s.failures--;
         return finish(
           "needs companies",
-          "One assigned group had fewer than 30 companies. Expand the source before trying again.",
+          groups
+            ? "At least one audience had fewer than 30 companies in A or B. Expand that audience before trying again."
+            : "One assigned group had fewer than 30 companies. Expand the source before trying again.",
           metrics,
         );
       }

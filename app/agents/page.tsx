@@ -156,7 +156,14 @@ function FlowFile({
 }
 export default function Builder() {
   const [log, openLog] = useState<
-    "work-log" | "sources" | "recovery" | "rewrite" | "factory" | "daily" | null
+    | "work-log"
+    | "sources"
+    | "recovery"
+    | "rewrite"
+    | "factory"
+    | "daily"
+    | "audiences"
+    | null
   >(null);
   useEffect(() => {
     const sync = () => {
@@ -167,7 +174,8 @@ export default function Builder() {
           tab === "recovery" ||
           tab === "rewrite" ||
           tab === "factory" ||
-          tab === "daily"
+          tab === "daily" ||
+          tab === "audiences"
           ? tab
           : null,
       );
@@ -544,6 +552,7 @@ export default function Builder() {
                 "#rewrite",
                 "#factory",
                 "#daily",
+                "#audiences",
               ].includes(window.location.hash)
             )
               history.replaceState(

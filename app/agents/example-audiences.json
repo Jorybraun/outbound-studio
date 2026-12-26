@@ -1,0 +1,266 @@
+{
+  "format": "studio.activity/v1",
+  "mode": "example",
+  "checked": "2026-01-10T00:00:00.000Z",
+  "phase": "observing",
+  "baseline": "1fcb3fddd3",
+  "sessions": 2,
+  "allowance": {
+    "daily": 60,
+    "total": 120,
+    "usedToday": 3,
+    "used": 6
+  },
+  "rounds": [
+    {
+      "started": "2026-01-02T00:00:00.000Z",
+      "closes": "2026-01-09T00:00:00.000Z",
+      "a": "1fcb3fddd3",
+      "b": "9dd7886974",
+      "A": {
+        "assigned": 234,
+        "contacted": 234,
+        "qualified": 48,
+        "optOuts": 0,
+        "wrongTeam": 0,
+        "hardBounces": 0,
+        "contaminated": 0
+      },
+      "B": {
+        "assigned": 246,
+        "contacted": 246,
+        "qualified": 121,
+        "optOuts": 0,
+        "wrongTeam": 0,
+        "hardBounces": 0,
+        "contaminated": 0
+      },
+      "audiences": {
+        "focus": {
+          "A": {
+            "assigned": 120,
+            "contacted": 120,
+            "qualified": 12,
+            "optOuts": 0,
+            "wrongTeam": 0,
+            "hardBounces": 0,
+            "contaminated": 0
+          },
+          "B": {
+            "assigned": 120,
+            "contacted": 120,
+            "qualified": 108,
+            "optOuts": 0,
+            "wrongTeam": 0,
+            "hardBounces": 0,
+            "contaminated": 0
+          },
+          "tools": [
+            "role_source"
+          ]
+        },
+        "rest": {
+          "A": {
+            "assigned": 114,
+            "contacted": 114,
+            "qualified": 36,
+            "optOuts": 0,
+            "wrongTeam": 0,
+            "hardBounces": 0,
+            "contaminated": 0
+          },
+          "B": {
+            "assigned": 126,
+            "contacted": 126,
+            "qualified": 13,
+            "optOuts": 0,
+            "wrongTeam": 0,
+            "hardBounces": 0,
+            "contaminated": 0
+          },
+          "tools": [
+            "company_profile"
+          ]
+        },
+        "pooled": "B",
+        "unmatched": 0,
+        "guard": "reversal"
+      },
+      "selection": "none",
+      "decision": "inconclusive",
+      "holds": {
+        "hold": 4,
+        "policy": 0,
+        "conflict": 0,
+        "copy": 0
+      },
+      "intake": {
+        "companies": 484,
+        "held": 4,
+        "research": 0,
+        "excluded": 0,
+        "review": 480
+      },
+      "research": {
+        "completed": 1,
+        "available": 0,
+        "failed": 0,
+        "interrupted": 0,
+        "running": 0,
+        "pending": 0,
+        "sessions": 3
+      },
+      "available": 0
+    },
+    {
+      "started": "2026-01-10T00:00:00.000Z",
+      "closes": "2026-01-17T00:00:00.000Z",
+      "a": "1fcb3fddd3",
+      "b": "d8eb0bc420",
+      "A": {
+        "assigned": 235,
+        "contacted": 0,
+        "qualified": 0,
+        "optOuts": 0,
+        "wrongTeam": 0,
+        "hardBounces": 0,
+        "contaminated": 0
+      },
+      "B": {
+        "assigned": 245,
+        "contacted": 0,
+        "qualified": 0,
+        "optOuts": 0,
+        "wrongTeam": 0,
+        "hardBounces": 0,
+        "contaminated": 0
+      },
+      "audiences": {
+        "focus": {
+          "A": {
+            "assigned": 117,
+            "contacted": 0,
+            "qualified": 0,
+            "optOuts": 0,
+            "wrongTeam": 0,
+            "hardBounces": 0,
+            "contaminated": 0
+          },
+          "B": {
+            "assigned": 123,
+            "contacted": 0,
+            "qualified": 0,
+            "optOuts": 0,
+            "wrongTeam": 0,
+            "hardBounces": 0,
+            "contaminated": 0
+          },
+          "tools": [
+            "role_source"
+          ]
+        },
+        "rest": {
+          "A": {
+            "assigned": 118,
+            "contacted": 0,
+            "qualified": 0,
+            "optOuts": 0,
+            "wrongTeam": 0,
+            "hardBounces": 0,
+            "contaminated": 0
+          },
+          "B": {
+            "assigned": 122,
+            "contacted": 0,
+            "qualified": 0,
+            "optOuts": 0,
+            "wrongTeam": 0,
+            "hardBounces": 0,
+            "contaminated": 0
+          },
+          "tools": [
+            "team_owner",
+            "role_source"
+          ]
+        },
+        "pooled": "pending",
+        "unmatched": 0,
+        "guard": "pending"
+      },
+      "selection": "none",
+      "decision": "pending",
+      "holds": {
+        "hold": 4,
+        "policy": 0,
+        "conflict": 0,
+        "copy": 0
+      },
+      "intake": {
+        "companies": 484,
+        "held": 4,
+        "research": 0,
+        "excluded": 0,
+        "review": 480
+      },
+      "research": {
+        "completed": 1,
+        "available": 1,
+        "failed": 0,
+        "interrupted": 0,
+        "running": 0,
+        "pending": 479,
+        "sessions": 3
+      },
+      "available": 480
+    }
+  ],
+  "work": [
+    {
+      "at": "2026-01-10T00:00:00.000Z",
+      "action": "research completed",
+      "count": 1
+    },
+    {
+      "at": "2026-01-10T00:00:00.000Z",
+      "action": "check",
+      "phase": "observing"
+    },
+    {
+      "at": "2026-01-10T00:00:00.000Z",
+      "action": "experiment",
+      "count": 480
+    },
+    {
+      "at": "2026-01-10T00:00:00.000Z",
+      "action": "retain"
+    },
+    {
+      "at": "2026-01-10T00:00:00.000Z",
+      "action": "day"
+    },
+    {
+      "at": "2026-01-10T00:00:00.000Z",
+      "action": "gap",
+      "count": 191
+    },
+    {
+      "at": "2026-01-02T00:00:00.000Z",
+      "action": "research completed",
+      "count": 1
+    },
+    {
+      "at": "2026-01-02T00:00:00.000Z",
+      "action": "check",
+      "phase": "observing"
+    },
+    {
+      "at": "2026-01-02T00:00:00.000Z",
+      "action": "experiment",
+      "count": 480
+    },
+    {
+      "at": "2026-01-02T00:00:00.000Z",
+      "action": "day"
+    }
+  ]
+}

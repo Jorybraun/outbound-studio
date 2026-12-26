@@ -168,7 +168,11 @@ function snapshot(book: Book, mode: Activity["mode"]) {
       b: compact(result.revisionB),
       A: counts(result.arms.A),
       B: counts(result.arms.B),
-      selection: state.trials[i].selected ?? "none",
+      ...(result.audiences ? { audiences: result.audiences } : {}),
+      selection:
+        result.audiences && state.trials[i].selected !== result.decision
+          ? "none"
+          : (state.trials[i].selected ?? "none"),
       decision: result.decision,
       intake: { companies: intake.companies, ...intake.counts },
       holds: {

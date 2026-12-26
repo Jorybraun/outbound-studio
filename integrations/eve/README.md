@@ -213,6 +213,27 @@ The controller reserves a timed lease, verifies the graph and stores its assignm
 
 At the fixed close, an observed winner can become the next control only when both arms have at least 80% recorded contact coverage. The controller keeps the original control after an inconclusive result with adequate coverage and zero recorded harms. It preserves the uncertainty in the next model context. Otherwise it pauses for investigation. It never treats a simulation as an observed sale. A changed prior result revokes the lesson, restores that experiment’s control as the baseline and suspends dependent drafts. Inspect and resolve the evidence before proceeding. The current controller does not automatically resume a revoked sequence.
 
+### Compare two audiences
+
+Open [Compare audiences](http://127.0.0.1:4179/agents.html#audiences) or run `npm run --silent studio -- audiences-report` in this directory. The offline example uses two independent cohorts and a scripted planner. In round one, proposal B led overall but the original workflow produced more qualified conversations per assignment among the other eligible companies. Studio kept A. In round two, Eve changed the weaker path from checking company context to checking the hiring owner and role evidence. The second window is still open in the example. Results and contact events are fictional.
+
+For a **new delegated mission**, add these fields to the [operating instructions](#inputs-and-authority) before the first cycle. Set the limits to the intended allowance. This example allows 20 complete three-step paths a day, assuming no interruptions or other reservations. It does not authorize spending. Model access and specialist work still require their separate grants.
+
+```json
+{
+  "audienceTest": { "segments": ["Developer tools", "Infrastructure"] },
+  "specialistSessions": { "daily": 60, "total": 1200 }
+}
+```
+
+- **Focus** contains eligible companies whose saved `segment` exactly matches one of the listed values. **Other eligible** contains the rest. Use one to twenty distinct nonempty labels. The checked snapshot determines membership for that experiment. Changing the source cannot reassign a company. Changing its segment suspends its draft. Suppression and prior contact still take precedence.
+- Leave out `workflow`. A fixed canvas chain cannot be replaced with a split. Grant both `role_source` and `team_owner` and allow enough specialist sessions for a full path. Role and team research run first. Eve proposes one third specialist per audience with its own purpose, tool grants and named result. Both paths end with a draft template and mandatory human review. Agent notes accompany the draft. A proposed tool grant does not prove the agent used the tool. Use `packets` to inspect the actual chain for a completed company.
+- The planner receives the two audience sizes, earlier counts, recent hypotheses and its last pair of unrendered proposals. The private split labels are removed from the planner's baseline. Avoid putting confidential values in the objective or instructions. The private workflow contains the segment rule. An authorized specialist with `company_profile` can read its company's segment. The aggregate Studio report excludes labels, company rows, templates and prompts.
+- The host requires 60 eligible companies in each audience before planning. Assignment uses the same experiment ID across the entire cohort. If any of the four audience-by-arm groups has fewer than 30 assignments, registration stops until the pool changes. At close each group needs at least 80% confirmed contact coverage. Higher harm or lower qualification in either audience prevents automatic reuse of an overall lead. These checks can veto a winner but cannot declare a subgroup winner.
+- A reversal with sufficient contact coverage and no harms retains the original control for a fresh experiment. When B led overall, its next proposal must change the purpose or tool set of the weaker specialist. Both audiences need new templates. The result measures the whole proposal. It cannot establish whether a particular step or template caused a change. Any late correction that changes the retained decision or counts suspends dependent work.
+
+Use **Work log → Compare audiences** for the example, or **Open report** for a private aggregate. Select a round, inspect **Contact coverage and harms**, then compare the two specialists’ tools. The linear editor cannot import a branched mission as an editable chain.
+
 ## Discover hiring signals
 
 Open [Source example](http://127.0.0.1:4179/agents.html#sources) or run `npm run --silent studio -- discovery-report`. This offline drill feeds 1,200 fictional employers through the board parsers, qualification checks, experiment planner and research queue. The three scripted agents work on one eligible company. Only counts and the limited work log enter the example report. The exact [fixture and command](discovery-drill.ts) show how to assemble the files.

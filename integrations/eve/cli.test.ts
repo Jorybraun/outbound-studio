@@ -103,6 +103,7 @@ test("CLI moves a saved flow through offline Eve, static review and restart with
     /Daily plans require/,
   );
   assert.throws(() => run("daily-report", "--allow-model"), /Omit flags/);
+  assert.throws(() => run("audiences-report", "--allow-model"), /Omit flags/);
   assert.throws(
     () => run("cycle", "mission.json", "--work-log"),
     /Use --work-log with supervise only/,

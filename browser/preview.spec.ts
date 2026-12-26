@@ -1937,3 +1937,126 @@ test("a browser without local handle access can open the watch file once", async
   await expect(log.getByRole("status")).toHaveCount(0);
   await expect(button(page, "Follow local file")).toHaveCount(0);
 });
+
+test("compare audience results and specialist tools across rounds without losing workflow edits", async ({
+  page,
+}) => {
+  const bundled = JSON.parse(
+    readFileSync("app/agents/example-audiences.json", "utf8"),
+  );
+  const snapshot =
+    process.env.STUDIO_TEST_AUDIENCES === "1"
+      ? JSON.parse(readFileSync("evidence/audiences-report.json", "utf8"))
+      : bundled;
+  const labels: Record<string, string> = {
+    role_source: "Role evidence",
+    team_owner: "Hiring owner",
+    company_profile: "Company profile",
+  };
+  const num = (n: number) => n.toLocaleString("en-US");
+  const log = page.getByRole("dialog", { name: "Operator work log" });
+  const panel = log.getByRole("region", { name: "Audience comparison" });
+  const note = panel.locator(".wa-audience-note");
+  const rates = panel.getByRole("table", { name: "Qualification by audience" });
+  const tools = panel.getByRole("table", {
+    name: "Tools granted to the third specialist",
+  });
+  async function compare(report = bundled, index = 0) {
+    const round = report.rounds[index];
+    await expect(button(page, "Round " + (index + 1))).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(tools.locator('th[aria-current="true"]')).toHaveText(
+      "Round " + (index + 1),
+    );
+    const arms = [round, round.audiences.focus, round.audiences.rest].flatMap(
+      (group) => [group.A, group.B],
+    );
+    await expect(rates.locator("td small")).toHaveText(
+      arms.map((g) => num(g.qualified) + " of " + num(g.assigned)),
+    );
+    await expect(rates.locator("td b")).toHaveText(
+      arms.map((g) =>
+        g.contacted ? ((100 * g.qualified) / g.assigned).toFixed(1) + "%" : "—",
+      ),
+    );
+    const grants = ["focus", "rest"].flatMap((key) =>
+      [0, 1].map(
+        (i) =>
+          report.rounds[i].audiences[key].tools
+            .map((t: string) => labels[t])
+            .join(" · ") || "None",
+      ),
+    );
+    expect(grants[2]).not.toBe(grants[3]);
+    await expect(tools.locator("tbody td")).toHaveText(grants);
+    if (index === 0) {
+      await expect(note).toContainText(
+        "B led overall. A led among other eligible companies.",
+      );
+      await expect(note).toContainText("The next round kept control A.");
+    } else {
+      await expect(note).toContainText("no winner yet");
+    }
+    expect(
+      await log
+        .locator(".wa-scroller")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+  }
+
+  await page.goto("/agents.html#audiences");
+  await expect(log).toContainText("Offline example");
+  await expect(log).toContainText("segments chosen before assignment");
+  await compare();
+  await page.screenshot({ path: "evidence/audiences.png" });
+  await panel.locator("summary").click();
+  const checks = panel.getByRole("table", { name: "Other eligible checks" });
+  const { A, B } = bundled.rounds[0].audiences.rest;
+  await expect(checks.locator("td")).toHaveText([
+    ...[A, B].map((g) => num(g.contacted) + " of " + num(g.assigned)),
+    ...["optOuts", "wrongTeam", "hardBounces", "contaminated"].flatMap(
+      (key) => [num(A[key]), num(B[key])],
+    ),
+  ]);
+  await button(page, "Round 2").click();
+  await compare(bundled, 1);
+  await button(page, "Back to work log").click();
+  await expect(page).toHaveURL(/#work-log$/);
+  await expect(panel).toHaveCount(0);
+  await button(page, "Close work log").click();
+  await expect(page).toHaveURL(/agents\.html$/);
+
+  const unsaved = "Keep my specialist changes";
+  await page.getByLabel("Agent name").fill(unsaved);
+  await button(page, "Work log").click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button(page, "Compare audiences").click();
+  await expect(page).toHaveURL(/#audiences$/);
+  await compare();
+  await expect(tools.locator("thead")).toBeInViewport();
+  await page.screenshot({ path: "evidence/audiences-phone.png" });
+  await button(page, "Round 2").click();
+  await compare(bundled, 1);
+  async function load(value: unknown) {
+    await page.getByLabel("Open activity report").setInputFiles({
+      name: "audiences.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(value)),
+    });
+  }
+  await load(snapshot);
+  await expect(button(page, "Show example")).toBeVisible();
+  await compare(snapshot);
+  const invalid = structuredClone(snapshot);
+  invalid.rounds[0].audiences.rest.B.assigned++;
+  await load(invalid);
+  await expect(log.getByRole("alert")).toContainText("unchanged");
+  await compare(snapshot);
+  await button(page, "Show example").click();
+  await expect(panel).toHaveCount(0);
+  await button(page, "Close work log").click();
+  await expect(page.getByLabel("Agent name")).toHaveValue(unsaved);
+  await button(page, "Discard").click();
+});

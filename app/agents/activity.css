@@ -909,3 +909,70 @@
     padding: 6px 14px;
   }
 }
+
+.wa-example-links {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.wa-audiences {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  margin: -6px 0 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.wa-audiences h4 {
+  margin: 14px 0 4px;
+}
+.wa-audiences p {
+  margin: 0;
+}
+.wa-audiences .wa-audience-note {
+  padding: 9px 12px;
+  background: var(--faint);
+  color: var(--ink);
+  border-radius: 8px;
+  font-weight: 500;
+}
+.wa-audiences table {
+  table-layout: fixed;
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+.wa-audiences th[scope="row"],
+.wa-audiences th[aria-current="true"] {
+  color: var(--ink);
+  font-size: 12px;
+}
+.wa-audiences td {
+  padding-left: 6px;
+  line-height: 1.4;
+}
+.wa-audiences td b {
+  font-size: 14px;
+  font-weight: 560;
+}
+.wa-audiences td small {
+  display: block;
+}
+.wa-audiences summary {
+  height: auto;
+  padding-block: 7px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.wa-audiences summary svg {
+  width: 14px;
+  height: 14px;
+}
+.wa-audiences details th:first-child {
+  width: 44%;
+}
+@media (max-width: 480px) {
+  .wa-example-links .wa-repair-link {
+    padding-inline: 9px;
+  }
+  .wa-audiences td {
+    font-size: 11px;
+  }
+}

@@ -200,6 +200,7 @@ export async function directDay(
       research: config.specialistSessions,
       allowance: { ...budget, ...store.usage(stamp) },
       current: result.arms,
+      ...(result.audiences ? { audiences: result.audiences } : {}),
       source: state.discovery,
       recovery: state.repairSessions
         ? book.recovery
@@ -224,6 +225,7 @@ export async function directDay(
         return {
           decision: r.decision,
           arms: r.arms,
+          ...(r.audiences ? { audiences: r.audiences } : {}),
           retained: t.selected ?? "control",
           closed: r.closesAt,
         };

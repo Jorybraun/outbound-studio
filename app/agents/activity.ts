@@ -1,3 +1,4 @@
+import { arm, audiencesSchema, validAudiences } from "./audiences";
 import { z } from "zod";
 import { dailySchema } from "./daily";
 import { factorySchema } from "./factory";
@@ -90,17 +91,6 @@ export const discoverySummary = z
   );
 export type DiscoverySummary = z.infer<typeof discoverySummary>;
 const revision = z.string().regex(/^[a-f0-9]{10}$/);
-const arm = z
-  .strictObject({
-    assigned: n,
-    contacted: n,
-    qualified: n,
-    optOuts: n,
-    wrongTeam: n,
-    hardBounces: n,
-    contaminated: n,
-  })
-  .refine((r) => r.assigned >= r.contacted && r.contacted >= r.qualified);
 const stage = z
   .strictObject({ companies: n, held: n, research: n, excluded: n, review: n })
   .refine((v) => v.held + v.research + v.excluded + v.review === v.companies);
@@ -138,6 +128,7 @@ const round = z
     b: revision,
     A: arm,
     B: arm,
+    audiences: audiencesSchema.optional(),
     selection: z.enum(["A", "B", "none"]),
     decision: z.enum(["pending", "inconclusive", "A", "B"]),
     holds: z.strictObject({ hold: n, policy: n, conflict: n, copy: n }),
@@ -147,6 +138,7 @@ const round = z
   })
   .refine(
     (t) =>
+      validAudiences(t) &&
       t.A.assigned + t.B.assigned === t.intake.review &&
       t.available <= t.intake.review &&
       (!t.research ||
@@ -235,6 +227,20 @@ export const activitySchema = z
       : v.rounds.every((r) => !r.research),
   )
   .refine((v) => {
+    if (v.rounds.some((t) => t.audiences)) {
+      if (
+        !v.allowance ||
+        v.mode === "rehearsal" ||
+        v.rounds.some(
+          (t) =>
+            !t.audiences ||
+            Date.parse(v.checked) < Date.parse(t.closes) !==
+              (t.decision === "pending") ||
+            (t.selection !== "none" && t.selection !== t.decision),
+        )
+      )
+        return false;
+    }
     if (v.daily) {
       const d = v.daily;
       if (

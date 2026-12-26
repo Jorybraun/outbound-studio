@@ -1,3 +1,9 @@
+import {
+  type Split,
+  evaluateSplit,
+  type Evaluated,
+  freezeSplit,
+} from "./audience";
 import { DailyStore } from "./daily-store";
 import { FactoryStore } from "./factory-store";
 import { RecoveryStore } from "./recovery-store";
@@ -28,6 +34,7 @@ import {
 
 export const workspace = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,51}$/);
 export type Campaign = {
+  audienceTest?: { split: Split; focusIds: string[] };
   id: string;
   workspace: string;
   briefHash: string;
@@ -184,7 +191,15 @@ export class Book {
       throw Error("Mission snapshot has changed.");
     return saved;
   }
-  private outcomeGuard(id: string, r: ReturnType<typeof evaluateOutcomes>) {
+  private outcomeGuard(
+    plan: Campaign,
+    receipts: Receipt[],
+    at: string,
+  ): Evaluated {
+    const id = plan.id;
+    const r = plan.audienceTest
+      ? evaluateSplit(plan, receipts, at)
+      : evaluateOutcomes({ ...plan.experiment, receipts }, at);
     if (r.decision !== "pending" && this.recovery.affected(id))
       return {
         ...r,
@@ -195,13 +210,7 @@ export class Book {
     return r;
   }
   outcome(id: string, at: string) {
-    return this.outcomeGuard(
-      id,
-      evaluateOutcomes(
-        { ...this.get(id).experiment, receipts: this.evidence(id) },
-        at,
-      ),
-    );
+    return this.outcomeGuard(this.get(id), this.evidence(id), at);
   }
   // Export a consistent snapshot even when another process is reserving work.
   readSnapshot<T>(run: () => T) {
@@ -355,7 +364,11 @@ export class Book {
     candidate: Graph,
     days: number,
     startedAt = time(),
-    mission?: { token: string; commit: (plan: Campaign) => object },
+    mission?: {
+      token: string;
+      audience?: { split: Split };
+      commit: (plan: Campaign) => object;
+    },
   ) {
     z.iso.datetime().parse(startedAt);
     z.int().min(1).max(365).parse(days);
@@ -411,7 +424,13 @@ export class Book {
         windowDays: days,
         companyIds: changed,
       };
+      const audienceTest = mission?.audience
+        ? freezeSplit(normalized, changed, id, mission.audience.split)
+        : undefined;
+      if (audienceTest === null)
+        throw new ThinArm("Each audience must have 30 companies in both arms.");
       const plan: Campaign = {
+        ...(audienceTest ? { audienceTest } : {}),
         id,
         workspace: this.workspace,
         briefHash,
@@ -464,13 +483,7 @@ export class Book {
       )
         throw Error("Mission outcomes require the active controller.");
       const observed = this.evidence(id);
-      const result = this.outcomeGuard(
-        id,
-        evaluateOutcomes(
-          { ...plan.experiment, receipts: [...observed, ...fresh] },
-          asOf,
-        ),
-      );
+      const result = this.outcomeGuard(plan, [...observed, ...fresh], asOf);
       if (fresh.some((r) => Date.parse(r.at) > Date.parse(asOf)))
         throw Error("Cannot record a future observation.");
       let added = 0;
@@ -512,6 +525,7 @@ export class Book {
           "No contact was recorded inside the observation window.";
       const { reason } = result;
       const lesson = {
+        ...(result.audiences ? { audiences: result.audiences } : {}),
         id,
         hypothesis: plan.hypothesis,
         decision,

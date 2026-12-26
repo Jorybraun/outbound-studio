@@ -20,6 +20,8 @@ import { FactoryView, repairHeading } from "./factory-view";
 import factoryExample from "./example-factory.json";
 import dailyExample from "./example-daily.json";
 import { DailyView } from "./daily-view";
+import audiencesExample from "./example-audiences.json";
+import { AudiencesView } from "./audiences-view";
 import { useReportFile } from "./follow-report";
 import { RecoveryView } from "./recovery-view";
 import recoveryExample from "./example-recovery.json";
@@ -30,6 +32,7 @@ import boardExample from "./example-boards.json";
 const boardDemo = activitySchema.parse(boardExample);
 const factoryDemo = activitySchema.parse(factoryExample);
 const dailyDemo = activitySchema.parse(dailyExample);
+const audiencesDemo = activitySchema.parse(audiencesExample);
 
 const demo = activitySchema.parse(example);
 const recoveryDemo = activitySchema.parse(recoveryExample);
@@ -445,53 +448,58 @@ function Experiment({
           affected={affected}
         />
       )}
-      <table>
-        <thead>
-          <tr>
-            <th>Outcome</th>
-            <th>A · Control</th>
-            <th>B · Proposal</th>
-          </tr>
-        </thead>
-        <tbody>
-          {(
-            [
-              ["Assigned", A.assigned, B.assigned],
-              ["Contacted", A.contacted, B.contacted],
-              ["Qualified", A.qualified, B.qualified],
-              ["Qualified / assigned", rate(A), rate(B)],
-              ["Opt-outs", A.optOuts, B.optOuts],
-              ["Wrong team", A.wrongTeam, B.wrongTeam],
-              ["Hard bounces", A.hardBounces, B.hardBounces],
-              ["Conflicting arms", A.contaminated, B.contaminated],
-            ] as const
-          ).map(([label, a, b]) => (
-            <tr key={label}>
-              <td>{label}</td>
-              <td>{a}</td>
-              <td>{b}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="wa-conclusion">
-        {affected ? (
-          "Recovery affected this round. Its outcome cannot be promoted."
-        ) : trial.selection !== "none" && trial.selection !== trial.decision ? (
-          <>
-            <RotateCcw /> Previously chose {trial.selection}. Current result is{" "}
-            {trial.decision}.
-          </>
-        ) : paused ? (
-          "On hold while the earlier result is reviewed."
-        ) : trial.decision === "pending" ? (
-          "Window closes " + date(trial.closes) + " UTC."
-        ) : trial.decision === "inconclusive" ? (
-          "No clear winner."
-        ) : (
-          "Better measured outcome in " + trial.decision + "."
-        )}
-      </div>
+      {!trial.audiences && (
+        <>
+          <table>
+            <thead>
+              <tr>
+                <th>Outcome</th>
+                <th>A · Control</th>
+                <th>B · Proposal</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(
+                [
+                  ["Assigned", A.assigned, B.assigned],
+                  ["Contacted", A.contacted, B.contacted],
+                  ["Qualified", A.qualified, B.qualified],
+                  ["Qualified / assigned", rate(A), rate(B)],
+                  ["Opt-outs", A.optOuts, B.optOuts],
+                  ["Wrong team", A.wrongTeam, B.wrongTeam],
+                  ["Hard bounces", A.hardBounces, B.hardBounces],
+                  ["Conflicting arms", A.contaminated, B.contaminated],
+                ] as const
+              ).map(([label, a, b]) => (
+                <tr key={label}>
+                  <td>{label}</td>
+                  <td>{a}</td>
+                  <td>{b}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="wa-conclusion">
+            {affected ? (
+              "Recovery affected this round. Its outcome cannot be promoted."
+            ) : trial.selection !== "none" &&
+              trial.selection !== trial.decision ? (
+              <>
+                <RotateCcw /> Previously chose {trial.selection}. Current result
+                is {trial.decision}.
+              </>
+            ) : paused ? (
+              "On hold while the earlier result is reviewed."
+            ) : trial.decision === "pending" ? (
+              "Window closes " + date(trial.closes) + " UTC."
+            ) : trial.decision === "inconclusive" ? (
+              "No clear winner."
+            ) : (
+              "Better measured outcome in " + trial.decision + "."
+            )}
+          </div>
+        </>
+      )}
       <details>
         <summary>
           Revision details <ChevronDown />
@@ -514,15 +522,17 @@ export function ActivityView({
 }: {
   graph: Graph;
   close: () => void;
-  initial: keyof typeof examples | "factory" | "daily";
+  initial: keyof typeof examples | "factory" | "daily" | "audiences";
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [report, set] = useState(
-      initial === "daily"
-        ? dailyDemo
-        : initial === "factory"
-          ? factoryDemo
-          : examples[initial].report,
+      initial === "audiences"
+        ? audiencesDemo
+        : initial === "daily"
+          ? dailyDemo
+          : initial === "factory"
+            ? factoryDemo
+            : examples[initial].report,
     ),
     [selected, pick] = useState(0),
     [error, warn] = useState("");
@@ -547,6 +557,12 @@ export function ActivityView({
     !edits?.length &&
     report.recovery?.cases.find((item) => item.state === "rolled back");
   const trial = report.rounds[selected];
+  const comparing =
+    trial?.audiences &&
+    !report.factory &&
+    !report.recovery &&
+    !report.daily &&
+    (report.phase === "observing" || report.phase === "inconclusive");
   const hour = 3_600_000;
   const nextCheck =
     report.daily?.nextAt ??
@@ -561,7 +577,8 @@ export function ActivityView({
     );
     const last = Math.max(0, next.rounds.length - 1);
     if (update) pick((n) => Math.min(n, last));
-    else pick(changed >= 0 ? changed : last);
+    else if (changed >= 0) pick(changed);
+    else pick(next.mode === "example" && next.rounds[0]?.audiences ? 0 : last);
     warn("");
   }
   const file = useReportFile(replace, warn);
@@ -612,78 +629,100 @@ export function ActivityView({
               </small>
             ) : rehearsal ||
               (report.mode === "example" &&
-                (report.recovery || report.factory)) ? (
+                (report.recovery || report.factory || comparing)) ? (
               <small>Finished · No follow-up scheduled</small>
             ) : (
               <small>Next check if running · {date(nextCheck)} UTC</small>
             )}
           </div>
           <h2>
-            {report.daily && !report.factory && !revoked
-              ? "Daily research plan"
-              : report.factory
-                ? repairHeading[report.factory.state]
-                : rehearsal
-                  ? "Your workflow reached manual review"
-                  : resumed
-                    ? "Eve revised step " +
-                      resumed.step +
-                      " and resumed research"
-                    : rolledBack
-                      ? "Eve rolled back a change to step " + rolledBack.step
-                      : sample && revoked
-                        ? "A late opt-out put the next round on hold"
-                        : sample && report.discovery
-                          ? num(report.discovery.eligible) +
-                            " companies qualify for review"
-                          : revoked
-                            ? "An earlier result changed"
-                            : report.phase}
+            {comparing
+              ? "Compare audiences"
+              : report.daily && !report.factory && !revoked
+                ? "Daily research plan"
+                : report.factory
+                  ? repairHeading[report.factory.state]
+                  : rehearsal
+                    ? "Your workflow reached manual review"
+                    : resumed
+                      ? "Eve revised step " +
+                        resumed.step +
+                        " and resumed research"
+                      : rolledBack
+                        ? "Eve rolled back a change to step " + rolledBack.step
+                        : sample && revoked
+                          ? "A late opt-out put the next round on hold"
+                          : sample && report.discovery
+                            ? num(report.discovery.eligible) +
+                              " companies qualify for review"
+                            : revoked
+                              ? "An earlier result changed"
+                              : report.phase}
           </h2>
           <p>
-            {report.daily && !report.factory && !revoked
-              ? report.mode === "example"
-                ? "This example uses fictional companies and scripted decisions. No messages were sent or scheduled."
-                : "This snapshot records Eve’s plan and research attempts at the last check. Only available packets can be reviewed."
-              : report.factory
-                ? report.mode === "example"
-                  ? "In this fictional run, a search for C++ Engineer also matched C# Engineer. Studio held the disputed postings and kept companies with other verified roles in the experiment."
-                  : "Removing # and + can make C# Engineer and C++ Engineer look identical. Only disputed postings are kept out of research by this check."
-                : rehearsal
-                  ? num(trial.research!.sessions) +
-                    (trial.research!.sessions === 1
-                      ? " agent ran"
-                      : " agents ran") +
-                    " on one fictional company using scripted responses. The two draft versions were compared on " +
-                    num(trial.intake.review) +
-                    " eligible companies. Nothing was sent."
-                  : resumed
-                    ? report.mode === "example"
-                      ? "Eve used fictional companies and scripted replies to test one change. Nothing was sent."
-                      : "Eve changed one step after a response rule failed. Earlier withdrawals remain in force. New packets require human review."
-                    : rolledBack
-                      ? "This fictional run shows how Eve tested a change and withdrew it. No paid calls or messages were made."
-                      : sample && revoked
-                        ? "B produced more qualified replies. A later opt-out raised its opt-out rate above A’s, so Eve restored the original baseline and withheld the " +
-                          num(report.rounds[1].intake.review) +
-                          " drafts in round 2."
-                        : sample && report.discovery
-                          ? "From " +
-                            num(report.discovery.postings) +
-                            " fictional job postings, " +
-                            num(report.discovery.matched) +
-                            " companies matched the role criteria. One eligible company went through all three agents. Nothing was sent."
-                          : report.mode === "example"
-                            ? "This imported example uses fictional companies and outcomes. No live follow-up is scheduled."
-                            : actions[report.phase]}
+            {comparing ? (
+              <>
+                {report.mode === "example" && "These outcomes are fictional. "}
+                Focus companies match segments chosen before assignment. All
+                other eligible companies form the second audience.
+              </>
+            ) : report.daily && !report.factory && !revoked ? (
+              report.mode === "example" ? (
+                "This example uses fictional companies and scripted decisions. No messages were sent or scheduled."
+              ) : (
+                "This snapshot records Eve’s plan and research attempts at the last check. Only available packets can be reviewed."
+              )
+            ) : report.factory ? (
+              report.mode === "example" ? (
+                "In this fictional run, a search for C++ Engineer also matched C# Engineer. Studio held the disputed postings and kept companies with other verified roles in the experiment."
+              ) : (
+                "Removing # and + can make C# Engineer and C++ Engineer look identical. Only disputed postings are kept out of research by this check."
+              )
+            ) : rehearsal ? (
+              num(trial.research!.sessions) +
+              (trial.research!.sessions === 1 ? " agent ran" : " agents ran") +
+              " on one fictional company using scripted responses. The two draft versions were compared on " +
+              num(trial.intake.review) +
+              " eligible companies. Nothing was sent."
+            ) : resumed ? (
+              report.mode === "example" ? (
+                "Eve used fictional companies and scripted replies to test one change. Nothing was sent."
+              ) : (
+                "Eve changed one step after a response rule failed. Earlier withdrawals remain in force. New packets require human review."
+              )
+            ) : rolledBack ? (
+              "This fictional run shows how Eve tested a change and withdrew it. No paid calls or messages were made."
+            ) : sample && revoked ? (
+              "B produced more qualified replies. A later opt-out raised its opt-out rate above A’s, so Eve restored the original baseline and withheld the " +
+              num(report.rounds[1].intake.review) +
+              " drafts in round 2."
+            ) : sample && report.discovery ? (
+              "From " +
+              num(report.discovery.postings) +
+              " fictional job postings, " +
+              num(report.discovery.matched) +
+              " companies matched the role criteria. One eligible company went through all three agents. Nothing was sent."
+            ) : report.mode === "example" ? (
+              "This imported example uses fictional companies and outcomes. No live follow-up is scheduled."
+            ) : (
+              actions[report.phase]
+            )}
           </p>
           {report === demo && (
-            <button
-              className="wa-repair-link"
-              onClick={() => showExample("daily", dailyDemo)}
-            >
-              See daily plan <ArrowRight />
-            </button>
+            <div className="line wa-example-links">
+              <button
+                className="wa-repair-link"
+                onClick={() => showExample("daily", dailyDemo)}
+              >
+                See daily plan <ArrowRight />
+              </button>
+              <button
+                className="wa-repair-link"
+                onClick={() => showExample("audiences", audiencesDemo)}
+              >
+                Compare audiences <ArrowRight />
+              </button>
+            </div>
           )}
           {report === boardDemo && (
             <button
@@ -747,6 +786,9 @@ export function ActivityView({
                 ))}
               </div>
             )}
+            {trial?.audiences && !rehearsal && (
+              <AudiencesView report={report} selected={selected} />
+            )}
             {rehearsal ? (
               <Rehearsal
                 graph={graph}
@@ -801,7 +843,7 @@ export function ActivityView({
               }}
             />
           </label>
-          {report === dailyDemo ? (
+          {report === dailyDemo || report === audiencesDemo ? (
             <button
               className="quiet"
               onClick={() => showExample("work-log", demo)}

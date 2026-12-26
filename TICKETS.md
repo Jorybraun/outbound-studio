@@ -296,3 +296,17 @@ Every change starts with a ticket. A proposal records an idea and its acceptance
 
 - Let an operator explicitly request a private local activity file from supervise. Use only the validated aggregate projection and replace it atomically. Protect the reserved output path and keep provider data, contacts, drafts, tool text and file paths out. Mark clean shutdown and failed checks. Do not bind a server, send data or start persistent services.
 - Let Work log follow an explicitly picked report in supported browsers, stop on request, detect stale or replaced sessions, preserve unsaved work and reject malformed snapshots. Preserve the existing one-time report import everywhere. Use fictional browser tests plus a local worker-to-browser round trip including interruption and recovery.
+
+## OS-039 · Let Eve learn from split audiences and build different research paths
+
+**Selected.** Owner — Studio operator. Write paths TICKETS.md, README.md, docs/operator-goal.md, integrations/eve/{README.md,book.ts,operator.ts,mission.ts,mission-report.ts,daily-director.ts,cli.ts,cli.test.ts,outcomes.ts,audience*.ts}, app/agents/{activity.ts,outcome-policy.ts,audiences.ts,example-audiences.json} and ignored evidence/ in the independent prototype/loop-preview branch.
+
+- A delegated mission can declare a fixed segment split before assignment. Give Eve aggregate size, coverage, qualification and harm history by audience and the selected baseline without disclosing segment values or company rows through the planning tools. Have Eve author a purpose, named output, scoped tool set and draft per branch. Compile real paths, retaining checks, review and the same eligibility, grant and budget rules. Reject a pinned canvas override, missing groups, unusable paths and repeated or identical copy.
+- Keep original assignments and deadlines. Retain adverse and inconclusive results across restarts. Do not promote a pooled advantage past inadequate local coverage, higher harm or a clear reversal. Feed the evidence to the next decision, isolate late corrections, and do not claim buyer outcomes from completed research. Verify with fictional cohorts, scripted Eve, genuine SQLite and specialist dispatch, negative tests, restarts, privacy and rollback. No external calls, delivery, installation, publishing or production activation.
+
+## OS-040 · Explain how an audience changed the next workflow
+
+**Selected.** Owner — Studio editor. Write paths TICKETS.md, app/agents/{page.tsx,activity-view.tsx,activity.css,audiences-view.tsx}, browser/preview.spec.ts and ignored evidence/ in prototype/loop-preview.
+
+- In the existing Work log let an operator compare the same two audiences across rounds and see the proposed branch tools, qualified conversations by assignment, exposure, harms, promotion constraints and the next decision. Use the same aggregate for imports and a linked offline example. Keep definitions and the current editor separate from chart data. Do not disclose raw records.
+- Verify on desktop and phone, including a fresh operator export, malformed imports, switching examples and preserving unsaved edits.
