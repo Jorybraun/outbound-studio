@@ -136,6 +136,46 @@ The worker reserves one session per agent on the assigned path before making any
 
 **Inspect the queue** in the work log by opening a new aggregate report and expanding **Agent research**. Pending counts eligible unprocessed rows with an agent route at the last check. Available counts completed packets still eligible for review at that check. Withheld counts completed packets no longer available. Failed or interrupted jobs retain the original reservation. Use `history --workspace research-example` to investigate job and step events. Reports exclude individual notes. The offline drill executes one three-agent sample per round. All experiment outcomes in the drill are fictional.
 
+### Let Eve plan daily research
+
+[Daily research plan](http://127.0.0.1:4179/agents.html#daily) opens a two-day offline example. To generate the report yourself from this directory, use the following command, then choose **Work log → Open report**.
+
+```sh
+npm run --silent studio -- daily-report > /tmp/studio-fictional-day.json
+```
+
+The example starts with 100 fictional companies, holds four and assigns 96 to a draft experiment. The scripted director limits day one to one company. After restarting, it reads the previous completion and chooses two on the next UTC day. One from each arm finishes. Three research packets reach manual review. No buyer contact or response is simulated as a result of completing research.
+
+For a new mission, set both the specialist budget and a separate daily planning allowance. For example, these fields allow one daily planning session per UTC day and four across the mission.
+
+```json
+{
+  "specialistSessions": { "daily": 9, "total": 30 },
+  "directorSessions": { "daily": 1, "total": 4 }
+}
+```
+
+The director is optional. Enabling it makes an accepted daily plan a prerequisite for research. An authorized host must supply `--allow-model --allow-specialists mission --allow-director` on each cycle or supervisor launch, with the same pinned provider. This can incur provider charges and grants mission-wide planning and research. It does not grant board reads, repair, delivery or deployment. A mission without `directorSessions` keeps its existing queue behavior.
+
+Eve reads aggregate load, results by arm, remaining capacity, selected operation names, previous plans and retained lessons through two read tools. It may choose a smaller quality sample, advance in assignment order, favor the arm with lower research coverage or defer research for review. It cannot select individual companies or change assignment. The host calculates conservative capacity from waiting companies and the most expensive currently affordable path. A separate database check enforces the target when a company starts. Failures and interrupted attempts consume their slots. Research completion is separate from contact coverage and conversion.
+
+A validated plan is reused for that experiment and day. The controller can attempt another assessment after an hour if the decision failed and budget remains. Changed inputs, a pause or an expired lease invalidate work in progress. New evidence can withdraw an existing packet. A revoked lesson suspends dependent work. The next experiment receives recent daily counts. Studio shows the seven most recent plans and up to 24 recent changes per plan. The private database retains older records.
+
+### Follow the local work log
+
+To write a private report while running a supervisor on an approved local mission, use the optional flag below. These arguments grant no model, research, network or delivery access.
+
+```sh
+npm run --silent studio -- supervise /path/to/mission.json --work-log
+```
+
+1. After the first check, use the private `activity.json` path printed by the command. Each invocation gets a new folder under the operator's ignored `evidence` directory.
+2. On a supported loopback browser, choose **Work log → Follow local file** and select that file. Grant read access only. **Open report** also opens the same file once on browsers without local file handles.
+3. The supervisor writes a validated aggregate after each check and refreshes the file every 30 seconds while running. The browser checks for new versions every two seconds. The heartbeat shows file activity. **Last check** shows when the mission itself was evaluated. A stale file, blocked check, lost access or changed session is called out. Selecting another source or closing the dialog ends polling.
+4. **Stop following** leaves the supervisor running. Stop the supervisor with Ctrl+C in its terminal. A clean shutdown writes a final stopped record. A crash leaves the last report, which goes stale after 100 seconds. Restarting requires selecting the new file.
+
+The watch file is a private plaintext aggregate, subject to the same 250,000-byte limit as report imports. Company rows, prompts, drafts, source paths, credentials and raw logs are excluded. Keep it outside version control. The operator refuses to overwrite a removed or replaced file. A reporting error leaves the worker's existing permissions in effect. No browser action can start a mission, change a grant or send a message.
+
 ### Automatic specialist recovery
 
 Open [Recovery example](http://127.0.0.1:4179/agents.html#recovery) or run `npm run --silent studio -- recovery-report` from this directory. This drill uses embedded Eve, scripted responses and 160 fictional companies. It runs in memory. Watch a response exceed 2,000 characters, a proposed change pass two paired checks, and two new packets get withdrawn when the failure returns. The other 156 companies need the affected step. No model credentials or external connections are needed.

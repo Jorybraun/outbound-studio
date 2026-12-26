@@ -1,3 +1,4 @@
+import { assignArm } from "./outcomes";
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
@@ -56,6 +57,34 @@ export class ResearchStore {
       usedToday: Number(r.today),
       errors: Number(r.errors),
     };
+  }
+
+  // Count actual claims, never inferred successes. Expired work keeps its slot.
+  dayProgress(campaign: string, day: string) {
+    const rows = this.db
+      .prepare(
+        "SELECT company,state,expires FROM research WHERE workspace=? AND campaign=? AND day=?",
+      )
+      .all(this.scope, campaign, day);
+    const result = {
+      a: 0,
+      b: 0,
+      completed: 0,
+      failed: 0,
+      interrupted: 0,
+      running: 0,
+    };
+    for (const row of rows) {
+      const arm = assignArm(campaign, String(row.company));
+      if (arm === "A") result.a++;
+      else result.b++;
+      const state =
+        row.state === "running" && Number(row.expires) <= Date.now()
+          ? "interrupted"
+          : (row.state as State);
+      result[state]++;
+    }
+    return result;
   }
 
   progress(campaign: string) {

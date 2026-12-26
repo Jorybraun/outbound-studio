@@ -189,6 +189,7 @@ function snapshot(book: Book, mode: Activity["mode"]) {
     baseline: compact(state.baseline),
     sessions: state.sessions,
     ...(state.discovery ? { discovery: state.discovery } : {}),
+    ...(state.daily ? { daily: state.daily } : {}),
     ...(state.factory ? { factory: state.factory } : {}),
     ...(state.recovery ? { recovery: state.recovery } : {}),
     ...(state.specialistSessions

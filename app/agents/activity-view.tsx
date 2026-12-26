@@ -18,6 +18,9 @@ import example from "./example-activity.json";
 import { Rehearsal } from "./rehearsal";
 import { FactoryView, repairHeading } from "./factory-view";
 import factoryExample from "./example-factory.json";
+import dailyExample from "./example-daily.json";
+import { DailyView } from "./daily-view";
+import { useReportFile } from "./follow-report";
 import { RecoveryView } from "./recovery-view";
 import recoveryExample from "./example-recovery.json";
 import rewriteExample from "./example-rewrite.json";
@@ -26,6 +29,7 @@ import type { Graph } from "./contract";
 import boardExample from "./example-boards.json";
 const boardDemo = activitySchema.parse(boardExample);
 const factoryDemo = activitySchema.parse(factoryExample);
+const dailyDemo = activitySchema.parse(dailyExample);
 
 const demo = activitySchema.parse(example);
 const recoveryDemo = activitySchema.parse(recoveryExample);
@@ -510,11 +514,15 @@ export function ActivityView({
 }: {
   graph: Graph;
   close: () => void;
-  initial: keyof typeof examples | "factory";
+  initial: keyof typeof examples | "factory" | "daily";
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [report, set] = useState(
-      initial === "factory" ? factoryDemo : examples[initial].report,
+      initial === "daily"
+        ? dailyDemo
+        : initial === "factory"
+          ? factoryDemo
+          : examples[initial].report,
     ),
     [selected, pick] = useState(0),
     [error, warn] = useState("");
@@ -540,31 +548,27 @@ export function ActivityView({
     report.recovery?.cases.find((item) => item.state === "rolled back");
   const trial = report.rounds[selected];
   const hour = 3_600_000;
-  const nextCheck = (Math.floor(Date.parse(report.checked) / hour) + 1) * hour;
+  const nextCheck =
+    report.daily?.nextAt ??
+    (Math.floor(Date.parse(report.checked) / hour) + 1) * hour;
   const [generation, resetInspection] = useState(0);
-  function replace(next: Activity) {
+  function replace(next: Activity, update = false) {
     resetInspection((n) => n + 1);
-    ref.current?.querySelector(".wa-scroller")?.scrollTo(0, 0);
+    if (!update) ref.current?.querySelector(".wa-scroller")?.scrollTo(0, 0);
     set(next);
     const changed = next.rounds.findIndex(
       (t) => t.selection !== "none" && t.selection !== t.decision,
     );
-    pick(changed >= 0 ? changed : Math.max(0, next.rounds.length - 1));
+    const last = Math.max(0, next.rounds.length - 1);
+    if (update) pick((n) => Math.min(n, last));
+    else pick(changed >= 0 ? changed : last);
     warn("");
   }
+  const file = useReportFile(replace, warn);
   function showExample(hash: string, next: Activity) {
+    file.cancel();
     history.replaceState(null, "", "#" + hash);
     replace(next);
-  }
-  async function read(file?: File) {
-    if (!file) return;
-    try {
-      if (file.size > 250000) throw Error();
-      const parsed = activitySchema.parse(JSON.parse(await file.text()));
-      replace(parsed);
-    } catch {
-      warn("Choose a Studio activity report. The current view is unchanged.");
-    }
   }
   return (
     <dialog
@@ -583,77 +587,104 @@ export function ActivityView({
               ? "Offline example"
               : "Local snapshot"}
         </span>
-        <button
-          className="quiet push"
-          aria-label="Close work log"
-          onClick={close}
-        >
-          <X />
-        </button>
+        <div className="wa-controls line push">
+          {file.control}
+          <button className="quiet" aria-label="Close work log" onClick={close}>
+            <X />
+          </button>
+        </div>
       </header>
+      {file.notice && (
+        <div className="wa-follow-status" role="status">
+          {file.notice}
+        </div>
+      )}
       <div className="wa-scroller">
         <article>
           <div className="wa-checks">
             <small>Last check · {date(report.checked)} UTC</small>
-            {rehearsal ||
-            (report.mode === "example" &&
-              (report.recovery || report.factory)) ? (
+            {report.daily ? (
+              <small>
+                Next check if running ·{" "}
+                <time dateTime={report.daily.nextAt}>
+                  {date(nextCheck)} UTC
+                </time>
+              </small>
+            ) : rehearsal ||
+              (report.mode === "example" &&
+                (report.recovery || report.factory)) ? (
               <small>Finished · No follow-up scheduled</small>
             ) : (
               <small>Next check if running · {date(nextCheck)} UTC</small>
             )}
           </div>
           <h2>
-            {report.factory
-              ? repairHeading[report.factory.state]
-              : rehearsal
-                ? "Your workflow reached manual review"
-                : resumed
-                  ? "Eve revised step " + resumed.step + " and resumed research"
-                  : rolledBack
-                    ? "Eve rolled back a change to step " + rolledBack.step
-                    : sample && revoked
-                      ? "A late opt-out put the next round on hold"
-                      : sample && report.discovery
-                        ? num(report.discovery.eligible) +
-                          " companies qualify for review"
-                        : revoked
-                          ? "An earlier result changed"
-                          : report.phase}
+            {report.daily && !report.factory && !revoked
+              ? "Daily research plan"
+              : report.factory
+                ? repairHeading[report.factory.state]
+                : rehearsal
+                  ? "Your workflow reached manual review"
+                  : resumed
+                    ? "Eve revised step " +
+                      resumed.step +
+                      " and resumed research"
+                    : rolledBack
+                      ? "Eve rolled back a change to step " + rolledBack.step
+                      : sample && revoked
+                        ? "A late opt-out put the next round on hold"
+                        : sample && report.discovery
+                          ? num(report.discovery.eligible) +
+                            " companies qualify for review"
+                          : revoked
+                            ? "An earlier result changed"
+                            : report.phase}
           </h2>
           <p>
-            {report.factory
+            {report.daily && !report.factory && !revoked
               ? report.mode === "example"
-                ? "In this fictional run, a search for C++ Engineer also matched C# Engineer. Studio held the disputed postings and kept companies with other verified roles in the experiment."
-                : "Removing # and + can make C# Engineer and C++ Engineer look identical. Only disputed postings are kept out of research by this check."
-              : rehearsal
-                ? num(trial.research!.sessions) +
-                  (trial.research!.sessions === 1
-                    ? " agent ran"
-                    : " agents ran") +
-                  " on one fictional company using scripted responses. The two draft versions were compared on " +
-                  num(trial.intake.review) +
-                  " eligible companies. Nothing was sent."
-                : resumed
-                  ? report.mode === "example"
-                    ? "Eve used fictional companies and scripted replies to test one change. Nothing was sent."
-                    : "Eve changed one step after a response rule failed. Earlier withdrawals remain in force. New packets require human review."
-                  : rolledBack
-                    ? "This fictional run shows how Eve tested a change and withdrew it. No paid calls or messages were made."
-                    : sample && revoked
-                      ? "B produced more qualified replies. A later opt-out raised its opt-out rate above A’s, so Eve restored the original baseline and withheld the " +
-                        num(report.rounds[1].intake.review) +
-                        " drafts in round 2."
-                      : sample && report.discovery
-                        ? "From " +
-                          num(report.discovery.postings) +
-                          " fictional job postings, " +
-                          num(report.discovery.matched) +
-                          " companies matched the role criteria. One eligible company went through all three agents. Nothing was sent."
-                        : report.mode === "example"
-                          ? "This imported example uses fictional companies and outcomes. No live follow-up is scheduled."
-                          : actions[report.phase]}
+                ? "This example uses fictional companies and scripted decisions. No messages were sent or scheduled."
+                : "This snapshot records Eve’s plan and research attempts at the last check. Only available packets can be reviewed."
+              : report.factory
+                ? report.mode === "example"
+                  ? "In this fictional run, a search for C++ Engineer also matched C# Engineer. Studio held the disputed postings and kept companies with other verified roles in the experiment."
+                  : "Removing # and + can make C# Engineer and C++ Engineer look identical. Only disputed postings are kept out of research by this check."
+                : rehearsal
+                  ? num(trial.research!.sessions) +
+                    (trial.research!.sessions === 1
+                      ? " agent ran"
+                      : " agents ran") +
+                    " on one fictional company using scripted responses. The two draft versions were compared on " +
+                    num(trial.intake.review) +
+                    " eligible companies. Nothing was sent."
+                  : resumed
+                    ? report.mode === "example"
+                      ? "Eve used fictional companies and scripted replies to test one change. Nothing was sent."
+                      : "Eve changed one step after a response rule failed. Earlier withdrawals remain in force. New packets require human review."
+                    : rolledBack
+                      ? "This fictional run shows how Eve tested a change and withdrew it. No paid calls or messages were made."
+                      : sample && revoked
+                        ? "B produced more qualified replies. A later opt-out raised its opt-out rate above A’s, so Eve restored the original baseline and withheld the " +
+                          num(report.rounds[1].intake.review) +
+                          " drafts in round 2."
+                        : sample && report.discovery
+                          ? "From " +
+                            num(report.discovery.postings) +
+                            " fictional job postings, " +
+                            num(report.discovery.matched) +
+                            " companies matched the role criteria. One eligible company went through all three agents. Nothing was sent."
+                          : report.mode === "example"
+                            ? "This imported example uses fictional companies and outcomes. No live follow-up is scheduled."
+                            : actions[report.phase]}
           </p>
+          {report === demo && (
+            <button
+              className="wa-repair-link"
+              onClick={() => showExample("daily", dailyDemo)}
+            >
+              See daily plan <ArrowRight />
+            </button>
+          )}
           {report === boardDemo && (
             <button
               className="wa-repair-link"
@@ -665,6 +696,14 @@ export function ActivityView({
         </article>
         <div className="wa-columns">
           <section>
+            {report.daily && (
+              <DailyView
+                key={"daily-" + generation}
+                daily={report.daily}
+                rounds={report.rounds}
+                date={date}
+              />
+            )}
             {report.factory && (
               <FactoryView
                 key={"factory-" + generation}
@@ -757,12 +796,19 @@ export function ActivityView({
               type="file"
               accept=".json"
               onChange={(event) => {
-                void read(event.target.files?.[0]);
+                void file.read(event.target.files?.[0]);
                 event.target.value = "";
               }}
             />
           </label>
-          {report === factoryDemo ? (
+          {report === dailyDemo ? (
+            <button
+              className="quiet"
+              onClick={() => showExample("work-log", demo)}
+            >
+              Back to work log
+            </button>
+          ) : report === factoryDemo ? (
             <button
               className="quiet"
               onClick={() => showExample("sources", boardDemo)}
@@ -787,7 +833,10 @@ export function ActivityView({
                 ),
             )
           ) : (
-            <button className="quiet" onClick={() => replace(demo)}>
+            <button
+              className="quiet"
+              onClick={() => showExample("work-log", demo)}
+            >
               Show example
             </button>
           )}
@@ -797,7 +846,8 @@ export function ActivityView({
               : report.mode === "example"
                 ? "Fictional outcomes · "
                 : ""}
-            {report.sessions} planning{" "}
+            {report.sessions}{" "}
+            {report.daily ? "experiment planning" : "planning"}{" "}
             {report.sessions === 1 ? "session" : "sessions"}
           </small>
         </div>

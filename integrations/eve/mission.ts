@@ -23,6 +23,7 @@ export const missionSchema = z
     workflow: graphSchema.optional(),
     objective: z.string().trim().min(5).max(2400),
     days: z.int().min(1).max(365),
+    directorSessions: limits.optional(),
     factorySessions: limits.optional(),
     rewriteSessions: limits.optional(),
     repairSessions: limits.optional(),
@@ -36,6 +37,12 @@ export const missionSchema = z
       .max(100),
   })
   .superRefine((c, ctx) => {
+    if (c.directorSessions && !c.specialistSessions)
+      ctx.addIssue({
+        code: "custom",
+        path: ["directorSessions"],
+        message: "Daily plans require a specialist session budget.",
+      });
     if (c.factorySessions && !c.discovery)
       ctx.addIssue({
         code: "custom",
@@ -98,6 +105,8 @@ const trial = z.strictObject({
   selected: z.enum(["A", "B"]).optional(),
 });
 export const stateSchema = z.strictObject({
+  directorSessions: limits.optional(),
+  sourceDeadline: z.iso.datetime().optional(),
   factorySessions: limits.optional(),
   rewriteSessions: limits.optional(),
   repairSessions: limits.optional(),
@@ -162,6 +171,7 @@ function initial(c: Mission): State {
     config: digest(c),
     specialistSessions: c.specialistSessions,
     factorySessions: c.factorySessions,
+    directorSessions: c.directorSessions,
     rewriteSessions: c.rewriteSessions,
     repairSessions: c.repairSessions,
     version: 1,
@@ -214,7 +224,7 @@ function lesson(book: Book, id: string, at: string) {
     revisionB: plan.experiment.revisionB,
   };
 }
-function workContext(book: Book) {
+export function workContext(book: Book) {
   // Do not give a model arbitrary log text, names, record keys, paths or error strings.
   const actions = new Set([
     "agent started",
@@ -234,6 +244,12 @@ function workContext(book: Book) {
     "mission check",
     "mission paused",
     "missed checks",
+    "daily planned",
+    "daily reached",
+    "daily deferred",
+    "daily blocked",
+    "daily suspended",
+    "daily closed",
   ]);
   return book
     .history(100)
@@ -242,16 +258,56 @@ function workContext(book: Book) {
     .map(({ seq, at, action }) => ({ seq, at, action }));
 }
 
+// Schedule real deadlines between UTC checks. Delay is bounded by the host poll.
+export function nextWake(
+  book: Book,
+  s: Pick<
+    State,
+    | "lastCheck"
+    | "lastAttempt"
+    | "failures"
+    | "repairFailure"
+    | "trials"
+    | "directorSessions"
+    | "sourceDeadline"
+    | "phase"
+  >,
+) {
+  if (!s.lastCheck) return null;
+  const time = Date.parse(s.lastCheck);
+  const candidates = [(Math.floor(time / hour) + 1) * hour];
+  const retry =
+    s.directorSessions && book.daily.retryTime(s.lastCheck, s.directorSessions);
+  if (retry) candidates.push(retry);
+  if (s.sourceDeadline) candidates.push(Date.parse(s.sourceDeadline));
+  if (s.lastAttempt && s.failures)
+    candidates.push(Date.parse(s.lastAttempt) + hour);
+  if (s.repairFailure) candidates.push(Date.parse(s.repairFailure.at) + hour);
+  const last = s.trials.at(-1);
+  if (last && s.phase === "observing") {
+    const ex = book.get(last.id).experiment;
+    candidates.push(Date.parse(ex.startedAt) + ex.windowDays * 24 * hour);
+  }
+  return new Date(
+    Math.min(...candidates.filter((t) => t > time)),
+  ).toISOString();
+}
 export function status(book: Book, now = new Date()) {
   const saved = book.standing();
   if (!saved) return null;
   const { present: _ids, inputs: _input, ...s } = stateSchema.parse(saved);
   const at = now.toISOString();
-  const nextCheck = s.lastCheck
-    ? new Date(
-        (Math.floor(Date.parse(s.lastCheck) / hour) + 1) * hour,
-      ).toISOString()
-    : null;
+  const nextCheck = nextWake(book, s);
+  const daily =
+    s.directorSessions && nextCheck
+      ? book.daily.summary(
+          at,
+          nextCheck,
+          s.directorSessions,
+          s.lastCheck!,
+          s.trials.length,
+        )
+      : undefined;
   const observed =
     s.factorySessions && s.discovery?.healthy
       ? book.factory.summary(at)
@@ -266,10 +322,28 @@ export function status(book: Book, now = new Date()) {
     ? book.recovery.summary(s.repairSessions, at, s.rewriteSessions)
     : undefined;
   return {
+    ...(daily ? { daily } : {}),
     ...(factory ? { factory, codeRequirements } : {}),
     ...(recovery ? { recovery, requirements } : {}),
     ...(s.rewriteSessions ? { editContract } : {}),
     priorities: [
+      ...(daily?.days[0]
+        ? [
+            daily.days[0].issue
+              ? "Check the daily research plan. The current issue is " +
+                daily.days[0].issue +
+                "."
+              : "Research plan " +
+                daily.days[0].state +
+                ". " +
+                daily.days[0].completed +
+                " completed from " +
+                (daily.days[0].a + daily.days[0].b) +
+                " attempts against a target of " +
+                daily.days[0].target +
+                ".",
+          ]
+        : []),
       ...(factory?.state === "review"
         ? ["Review the verified title patch before merging."]
         : factory?.affected
@@ -378,6 +452,7 @@ export async function cycleMission(
         at,
       });
     s.lastCheck = at;
+    delete s.sourceDeadline;
     s.maxAgeHours = c.maxAgeHours;
     s.inputs = digest([input.feed, input.observations]);
     s.present = [];
@@ -516,6 +591,15 @@ export async function cycleMission(
         "Supply a current snapshot with a valid observation time.",
         { asOf: cohort.asOf, oldEvidence },
       );
+    let earliest = Date.parse(cohort.asOf);
+    for (const row of cohort.rows)
+      for (const fact of Object.values(row.evidence)) {
+        if (fact.status === "verified")
+          earliest = Math.min(earliest, Date.parse(fact.observedAt));
+      }
+    s.sourceDeadline = new Date(
+      earliest + c.maxAgeHours * hour + 1,
+    ).toISOString();
     currentRows = new Map(
       cohort.rows.map((row) => [row.id, rowKey(row, !!c.discovery)]),
     );
@@ -760,6 +844,13 @@ export async function cycleMission(
             : {}),
           ...(c.factorySessions
             ? { codeRequirements, software: book.factory.summary(at) }
+            : {}),
+          ...(c.directorSessions
+            ? {
+                recentPlans: book.daily
+                  .history()
+                  .map(({ events, ...day }) => day),
+              }
             : {}),
           grants: c.tools,
           specialistSessions: c.specialistSessions,

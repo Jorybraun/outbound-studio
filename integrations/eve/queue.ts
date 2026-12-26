@@ -1,3 +1,4 @@
+import type { Ticket } from "./daily-store";
 import { z } from "zod";
 import { testRewrite } from "./rewrite-probe";
 import { revisedGraph, verifyCitation } from "./rewrite-program";
@@ -275,10 +276,52 @@ function packetSnapshot(book: Book, context: Context, company?: string) {
   };
 }
 
+// A director sees totals and the most expensive affordable path. It cannot
+// receive a company list, draft, identity, individual assignment or tool output.
+export function dailyLoad(book: Book, context: Context) {
+  const round = activeRound(book, context),
+    budget = context.config.specialistSessions;
+  if (!round || !budget) return;
+  const now = context.clock();
+  const usage = book.research.usage(day(now));
+  const remaining = Math.min(
+    budget.daily - usage.usedToday,
+    budget.total - usage.used,
+  );
+  let waiting = 0,
+    expensive = 0,
+    affordable = 0;
+  const attempted = { A: 0, B: 0 };
+  for (const company of round.progress.keys())
+    attempted[assignArm(round.campaign, company)]++;
+  for (const row of round.visible) {
+    if (round.progress.has(row.companyId)) continue;
+    const { work, expires } = round.route(row);
+    if (!work.sessions || expires <= now.getTime()) continue;
+    waiting++;
+    if (work.sessions > remaining) continue;
+    expensive = Math.max(expensive, work.sessions);
+    affordable++;
+  }
+  const capacity =
+    expensive && usage.errors < 3
+      ? Math.min(affordable, Math.floor(remaining / expensive))
+      : 0;
+  return {
+    campaign: round.campaign,
+    capacity,
+    waiting,
+    attempted,
+    remaining,
+    failuresToday: usage.errors,
+  };
+}
+
 export async function dispatchOne(
   book: Book,
   context: Context,
   grant: Permission,
+  ticket?: Ticket,
 ) {
   const { config } = context;
   const budget = config.specialistSessions;
@@ -294,6 +337,32 @@ export async function dispatchOne(
   if (!round || (scope !== "mission" && scope !== round.campaign))
     return { state: "unavailable", more: false };
 
+  const directed = !!config.directorSessions;
+  const authorized = (claim = false) =>
+    !directed ||
+    (!!ticket &&
+      ticket.campaign === round.campaign &&
+      scope === "mission" &&
+      book.daily.valid(ticket, context.clock().toISOString(), claim));
+  if (!authorized(true)) return { state: "daily plan required", more: false };
+  if (directed && ticket?.order === "balanced") {
+    // Prioritize the arm with less research relative to its assigned size.
+    // Stable ordering within an arm preserves the queue and the original assignment.
+    const counts = { A: 0, B: 0 },
+      total = { A: 0, B: 0 };
+    for (const id of book.get(round.campaign).experiment.companyIds) {
+      const arm = assignArm(round.campaign, id);
+      total[arm]++;
+      if (round.progress.has(id)) counts[arm]++;
+    }
+    const delta = counts.A * total.B - counts.B * total.A;
+    if (delta) {
+      const first = delta > 0 ? "B" : "A";
+      round.visible.sort(
+        (a, b) => Number(b.arm === first) - Number(a.arm === first),
+      );
+    }
+  }
   let limited: "mission limit" | "daily limit" | "isolated" | undefined;
   const maintenance = !!config.repairSessions && !config.workflow;
   const granted = maintenance && scope === "mission" && grant.repair === true;
@@ -363,13 +432,14 @@ export async function dispatchOne(
       ? revisedGraph(selected.graph, route.edits)
       : selected;
     const modified = route?.edits.size ? executing.revision : undefined;
-    const current = () => fresh() && (!route || route.current());
+    const current = () =>
+      fresh() && authorized() && (!route || route.current());
     const date = day(context.clock());
     const claim = book.research.reserve(
       work,
       date,
       budget,
-      current,
+      () => current() && authorized(true),
       route?.bind,
     );
     if (typeof claim === "string")

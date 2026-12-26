@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { dailySchema } from "./daily";
 import { factorySchema } from "./factory";
 import { recoverySchema } from "./recovery";
 import { toolIds } from "./contract";
@@ -184,6 +185,7 @@ export const activitySchema = z
     phase,
     baseline: revision,
     sessions: n,
+    daily: dailySchema.optional(),
     factory: factorySchema.optional(),
     recovery: recoverySchema.optional(),
     discovery: discoverySummary.optional(),
@@ -233,6 +235,45 @@ export const activitySchema = z
       : v.rounds.every((r) => !r.research),
   )
   .refine((v) => {
+    if (v.daily) {
+      const d = v.daily;
+      if (
+        v.mode === "rehearsal" ||
+        !v.allowance ||
+        d.nextAt <= v.checked ||
+        Date.parse(d.nextAt) - Date.parse(v.checked) > 3600000 ||
+        d.days.some((entry, i) => {
+          const trial = v.rounds[entry.round - 1];
+          if (
+            !trial?.research ||
+            entry.firstAt < trial.started ||
+            entry.lastAt > v.checked ||
+            entry.events.some((e) => e.at > v.checked) ||
+            entry.a > trial.A.assigned ||
+            entry.b > trial.B.assigned ||
+            entry.waiting > trial.intake.review ||
+            (!i &&
+              entry.state !== "closed" &&
+              (entry.round !== v.rounds.length ||
+                entry.day !== v.checked.slice(0, 10)))
+          )
+            return true;
+          const all = d.days.filter((q) => q.round === entry.round);
+          const sum = (
+            k: "a" | "b" | "completed" | "failed" | "interrupted" | "running",
+          ) => all.reduce((n, q) => n + q[k], 0);
+          return (
+            sum("a") > trial.A.assigned ||
+            sum("b") > trial.B.assigned ||
+            sum("completed") > trial.research.completed ||
+            sum("failed") > trial.research.failed ||
+            sum("interrupted") > trial.research.interrupted ||
+            sum("running") > trial.research.running
+          );
+        })
+      )
+        return false;
+    }
     if (
       v.factory &&
       (v.mode === "rehearsal" ||

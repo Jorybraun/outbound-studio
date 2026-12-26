@@ -786,3 +786,126 @@
     margin-top: 12px;
   }
 }
+
+.wa-daily {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 16px;
+}
+.wa-daily h4,
+.wa-daily p {
+  margin: 0;
+}
+.wa-daily b {
+  color: var(--ink);
+  font-weight: 550;
+}
+.wa-day-heading,
+.wa-day-choice .line {
+  flex-wrap: wrap;
+}
+.wa-day-heading {
+  margin-bottom: 10px;
+}
+.wa-daily .wa-source-totals dd {
+  font-size: 20px;
+  letter-spacing: -0.025em;
+}
+.wa-daily .wa-day-outcomes {
+  color: var(--ink);
+  margin: 8px 0 2px;
+}
+.wa-day-choice {
+  margin: 12px 0 4px;
+}
+.wa-day-choice span,
+.wa-day-events time {
+  color: var(--muted);
+  font-size: 11px;
+}
+.wa-day-choice p {
+  margin-top: 2px;
+}
+.wa-daily summary {
+  min-height: 32px;
+  height: auto;
+  gap: 8px;
+}
+.wa-day-events ol {
+  padding: 2px 0;
+  margin: 6px 0;
+  list-style: none;
+}
+.wa-day-events li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+}
+.wa-day-review {
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  padding: 9px 12px;
+  margin: 6px 0 12px;
+}
+.wa-day-review p {
+  margin-top: 2px;
+}
+.wa-past-days > details > summary {
+  min-height: 50px;
+  border-bottom: 1px solid var(--line);
+}
+.wa-past-days > details[open] > summary {
+  margin-bottom: 8px;
+}
+.wa-past-days summary small {
+  display: block;
+  font-weight: 400;
+}
+.wa-past-days .push {
+  text-align: right;
+}
+.wa-day-events:not([open]) summary svg {
+  transform: none;
+}
+.wa-daily .wa-day-limit {
+  margin: 10px 0 12px;
+  font-size: 11px;
+}
+@media (max-width: 480px) {
+  .wa-daily .wa-source-totals {
+    gap: 10px;
+  }
+  .wa-day-heading h4 {
+    font-size: 12px;
+  }
+  .wa-day-review {
+    padding: 8px 10px;
+  }
+}
+
+.wa-controls {
+  gap: 4px;
+}
+.wa-follow {
+  font-size: 12px;
+}
+.wa-follow-status {
+  flex: none;
+  background: var(--faint);
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  padding: 8px 22px;
+}
+@media (max-width: 480px) {
+  .wa .wa-follow span {
+    display: none;
+  }
+  .wa-follow-status {
+    padding: 6px 14px;
+  }
+}

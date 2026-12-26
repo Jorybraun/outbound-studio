@@ -275,3 +275,24 @@ Every change starts with a ticket. A proposal records an idea and its acceptance
 **Selected.** Owner — Studio editor. Write paths TICKETS.md, app/agents/{factory-view.tsx,activity-view.tsx,activity.css,page.tsx}, browser/preview.spec.ts and ignored evidence/.
 
 - Show the recurrence, business impact, changed logic, regression outcomes, independent allowance and exact human decision in Work log. Keep the workflow editor central. Make the example reachable without growing the existing example list into a row of tabs. Verify desktop, phone, imported CLI output, invalid counts and unsaved edits.
+
+## OS-036 · Make Eve's daily plan govern real research work
+
+**Selected.** Owner — Studio operator. Write paths TICKETS.md, README.md, docs/operator-goal.md, integrations/eve/{README.md,book.ts,cli.ts,cli.test.ts,mission.ts,mission-report.ts,supervise.ts,queue.ts,queue-store.ts,daily-*.ts}, app/agents/{daily.ts,activity.ts,example-daily.json} and ignored evidence/ on prototype/loop-preview.
+
+- Give new specialist missions a separate optional director allowance and explicit host grant. Let embedded Eve inspect aggregate load, deadlines, past decisions, redacted action history, requirements and previous daily performance. It can cap today's research and choose an order or defer the day. It cannot change assignments, pick people, send messages, change permissions or claim outcomes.
+- Save plans, reservations, daily totals and material changes across restarts. Enforce the approved cap in the actual claim transaction, including failures and interruptions. Pause and input changes invalidate in-flight decisions. No dispatch without the grant and accepted plan for opted-in missions. Protect unconfigured missions, privacy and exact review.
+- Reconsider work at UTC boundaries and due times even with unchanged input. Pass prior daily evidence to subsequent planning. Exercise consecutive days, faults, holds, grant removal, competing workers, stale inputs and a bounded offline rehearsal using fictional companies and scripted Eve. No installation, provider calls, delivery, push or deployment.
+
+## OS-037 · See the daily plan and what actually ran
+
+**Selected.** Owner — Studio editor. Write paths TICKETS.md, app/agents/{page.tsx,activity-view.tsx,activity.css,daily-view.tsx}, browser/preview.spec.ts and ignored evidence/ on prototype/loop-preview.
+
+- In Work log show the current research target and actual completions, held work, evidence for the decision, next check and prior day. Keep the agent canvas central, with a discoverable daily example and a return path. Use the same validated report for CLI imports. Verify desktop, phone, malformed imports, historical comparisons and preservation of unsaved work.
+
+## OS-038 · Follow a running operator from the agent builder
+
+**Selected.** Owner — Studio operator and editor. Write paths TICKETS.md, README.md, docs/operator-goal.md, integrations/eve/{README.md,cli.ts,cli.test.ts,supervise.ts,watch-*.ts}, app/agents/{watch.ts,follow-report.tsx,activity-view.tsx,activity.css}, browser/preview.spec.ts and ignored evidence/ on prototype/loop-preview.
+
+- Let an operator explicitly request a private local activity file from supervise. Use only the validated aggregate projection and replace it atomically. Protect the reserved output path and keep provider data, contacts, drafts, tool text and file paths out. Mark clean shutdown and failed checks. Do not bind a server, send data or start persistent services.
+- Let Work log follow an explicitly picked report in supported browsers, stop on request, detect stale or replaced sessions, preserve unsaved work and reject malformed snapshots. Preserve the existing one-time report import everywhere. Use fictional browser tests plus a local worker-to-browser round trip including interruption and recovery.

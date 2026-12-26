@@ -1600,3 +1600,328 @@ test("inspect the title repair, reject forged verification and preserve the unsa
   await expect(page.getByLabel("Agent name")).toHaveValue(unsaved);
   await button(page, "Discard").click();
 });
+
+test("compare daily targets with completed research and keep an unsaved workflow across report imports", async ({
+  page,
+}) => {
+  const bundled = JSON.parse(
+    readFileSync("app/agents/example-daily.json", "utf8"),
+  );
+  const snapshot =
+    process.env.STUDIO_TEST_DAILY === "1"
+      ? JSON.parse(readFileSync("evidence/daily-report.json", "utf8"))
+      : bundled;
+  await page.goto("/agents.html#daily");
+  const log = page.getByRole("dialog", { name: "Operator work log" });
+  const daily = log.getByRole("region", { name: "Daily research" });
+  const previous = daily.getByRole("region", { name: "Previous days" });
+  const priorDay = previous.locator(":scope > details").first();
+  const actions = daily.locator(":scope > .wa-day-events");
+  async function verifyPlan(report = bundled) {
+    const {
+      days,
+      nextAt,
+      daily: allowance,
+      usedToday,
+      total,
+      used,
+    } = report.daily;
+    const [current, prior] = days;
+    const round = report.rounds.at(-1);
+    await expect(
+      log.getByRole("heading", { name: "Daily research plan" }),
+    ).toBeVisible();
+    await expect(log.locator(".wa-checks time")).toHaveAttribute(
+      "datetime",
+      nextAt,
+    );
+    await expect(log.locator(".wa-checks")).toContainText(
+      "Next check if running",
+    );
+    await expect(daily.locator(".wa-day-heading time")).toHaveAttribute(
+      "datetime",
+      current.day,
+    );
+    await expect(daily.locator(".wa-day-heading")).toContainText(
+      "Target reached",
+    );
+    await expect(daily.locator(":scope > dl dt")).toHaveText([
+      "Target",
+      "Attempted",
+      "Completed",
+    ]);
+    await expect(daily.locator(":scope > dl dd")).toHaveText(["2", "2", "2"]);
+    await expect(daily.locator(":scope > .wa-day-choice")).toContainText(
+      "Balance A and B",
+    );
+    await expect(daily.locator(":scope > .wa-day-choice")).toContainText(
+      "Attempts · A " + current.a + " · B " + current.b,
+    );
+    await expect(daily.locator(":scope > .wa-day-choice")).toContainText(
+      "capacity for " + current.capacity + " of " + current.waiting,
+    );
+    await expect(daily.locator(".wa-day-review")).toContainText(
+      round.research.available +
+        (round.research.available === 1 ? " packet" : " packets") +
+        " available for manual review",
+    );
+    await expect(daily.locator(".wa-day-review")).toContainText(
+      round.intake.held + " held at intake",
+    );
+    await expect(daily.locator(".wa-day-limit")).toContainText(
+      usedToday +
+        " of " +
+        allowance +
+        " today · " +
+        used +
+        " of " +
+        total +
+        " total",
+    );
+    await expect(priorDay.locator(":scope > summary time")).toHaveAttribute(
+      "datetime",
+      prior.day,
+    );
+    await expect(priorDay.locator(":scope > summary")).toContainText("Closed");
+    await expect(priorDay.locator(":scope > summary")).toContainText(
+      "1 of 1 attempted",
+    );
+    await expect(priorDay.locator(":scope > summary")).toContainText(
+      "1 completed",
+    );
+    expect(
+      await log
+        .locator(".wa-scroller")
+        .evaluate((d) => d.scrollWidth <= d.clientWidth),
+    ).toBe(true);
+  }
+  await expect(log).toContainText("Offline example");
+  await expect(log).toContainText("fictional companies and scripted decisions");
+  await verifyPlan();
+  await page.screenshot({ path: "evidence/daily.png" });
+  await actions.locator("summary").click();
+  const events = actions.getByRole("list", { name: "Daily activity" });
+  await expect(events.getByRole("listitem")).toHaveCount(
+    bundled.daily.days[0].events.length,
+  );
+  await expect(events.locator("time").first()).toHaveAttribute(
+    "datetime",
+    bundled.daily.days[0].events[0].at,
+  );
+  await actions.locator("summary").click();
+  await priorDay.locator(":scope > summary").click();
+  await expect(priorDay.locator("dd")).toHaveText(["1", "1", "1"]);
+  await button(page, "Back to work log").click();
+  await expect(page).toHaveURL(/#work-log$/);
+  await expect(daily).toHaveCount(0);
+  await button(page, "Close work log").click();
+  await expect(page).toHaveURL(/agents\.html$/);
+
+  const unsaved = "Unsaved daily review";
+  await page.getByLabel("Agent name").fill(unsaved);
+  await button(page, "Work log").click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button(page, "See daily plan").click();
+  await expect(page).toHaveURL(/#daily$/);
+  await verifyPlan();
+  await expect(priorDay.locator(":scope > summary")).toBeInViewport();
+  await page.screenshot({ path: "evidence/daily-phone.png" });
+  async function load(value: unknown) {
+    await page.getByLabel("Open activity report").setInputFiles({
+      name: "daily.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(value)),
+    });
+  }
+  await load(snapshot);
+  await expect(button(page, "Show example")).toBeVisible();
+  await expect(log).toContainText(
+    snapshot.mode === "example" ? "Offline example" : "Local snapshot",
+  );
+  await verifyPlan(snapshot);
+  await load({ ...snapshot, mode: "local" });
+  await expect(log).toContainText("Local snapshot");
+  await expect(log).toContainText("This snapshot records");
+  const invalid = structuredClone(snapshot);
+  invalid.daily.days[0].completed += 1;
+  await load(invalid);
+  await expect(log.getByRole("alert")).toContainText("unchanged");
+  await expect(log).toContainText("Local snapshot");
+  await verifyPlan(snapshot);
+  await button(page, "Show example").click();
+  await expect(daily).toHaveCount(0);
+  await button(page, "Close work log").click();
+  await expect(page.getByLabel("Agent name")).toHaveValue(unsaved);
+  await button(page, "Discard").click();
+});
+
+function watchExample() {
+  const report = JSON.parse(
+    readFileSync("app/agents/example-daily.json", "utf8"),
+  );
+  return {
+    format: "studio.watch/v1",
+    session: "4e0e39f5-69fb-42e6-9a09-f053fcfad217",
+    seq: 1,
+    written: new Date().toISOString(),
+    state: "running",
+    report: { ...report, mode: "local" },
+  };
+}
+
+async function picker(page: Page, read: () => string | null | Promise<string>) {
+  await page.exposeFunction("watchContents", read);
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "showOpenFilePicker", {
+      configurable: true,
+      value: async () => [
+        {
+          async getFile() {
+            const text = await (
+              window as Window & { watchContents(): Promise<string | null> }
+            ).watchContents();
+            if (text === null)
+              throw new DOMException("Read access expired", "NotAllowedError");
+            return new File([text], "studio-watch.json", {
+              type: "application/json",
+            });
+          },
+        },
+      ],
+    });
+  });
+  await page.goto("/agents.html");
+}
+
+test("follow a local work log through changes, a missed heartbeat and an operator stop", async ({
+  page,
+}) => {
+  const watch =
+    process.env.STUDIO_TEST_WATCH === "1"
+      ? JSON.parse(readFileSync("evidence/watch-running.json", "utf8"))
+      : watchExample();
+  watch.written = new Date().toISOString();
+  let reads = 0;
+  await picker(page, () => {
+    reads++;
+    return JSON.stringify(watch);
+  });
+  const unsaved = "Keep my workflow change";
+  await page.getByLabel("Agent name").fill(unsaved);
+  await button(page, "Work log").click();
+  const log = page.getByRole("dialog", { name: "Operator work log" });
+  const status = log.getByRole("status");
+  const review = log.locator(".wa-day-review");
+  await button(page, "Follow local file").click();
+  await expect(status).toContainText("Checking for updates");
+  await expect(status).toContainText("Update " + watch.seq + " at");
+  await expect(review).toContainText("3 packets available");
+  await page.screenshot({ path: "evidence/follow.png" });
+
+  const scroller = log.locator(".wa-scroller");
+  await scroller.evaluate((el) => el.scrollTo(0, 145));
+  await expect.poll(() => reads).toBeGreaterThan(1);
+  watch.seq++;
+  watch.state = "blocked";
+  watch.report.rounds.at(-1).research.available = 1;
+  await expect(status).toContainText("Operator blocked");
+  await expect(review).toContainText("1 packet available");
+  expect(await scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  watch.state = "running";
+  watch.seq++;
+  watch.written = new Date(Date.now() - 101000).toISOString();
+  await expect(status).toContainText("Stale file");
+  watch.seq++;
+  watch.written = new Date().toISOString();
+  await expect(status).toContainText("Update " + watch.seq + " at");
+  await expect(status).not.toContainText("Stale file");
+  watch.seq++;
+  watch.state = "stopped";
+  await expect(status).toContainText("Operator stopped");
+  await expect(button(page, "Follow local file")).toBeVisible();
+  await button(page, "Close work log").click();
+  await expect(page.getByLabel("Agent name")).toHaveValue(unsaved);
+  await button(page, "Discard").click();
+});
+
+test("stop following on replaced, inconsistent or unreadable files and discard late reads", async ({
+  page,
+}) => {
+  const watch = { ...watchExample(), seq: 2 };
+  let read: () => string | null | Promise<string> = () => JSON.stringify(watch);
+  await picker(page, () => read());
+  await button(page, "Work log").click();
+  const log = page.getByRole("dialog", { name: "Operator work log" });
+  const follow = button(page, "Follow local file");
+  const status = log.getByRole("status");
+  const review = log.locator(".wa-day-review");
+  const changed = structuredClone(watch);
+  changed.report.rounds.at(-1).research.available = 0;
+  for (const next of [
+    { ...changed, seq: 3, session: "2e4ea184-a0bb-4a60-af99-6eef8cd19dd5" },
+    { ...changed, seq: 1 },
+    changed, // A conflicting update with the same sequence.
+    { ...changed, seq: 3, report: { ...changed.report, mode: "example" } },
+    null,
+  ]) {
+    read = () => JSON.stringify(watch);
+    await follow.click();
+    await expect(status).toContainText("Checking for updates");
+    read = () => next && JSON.stringify(next);
+    await expect(log.getByRole("alert")).toContainText("Following stopped");
+    await expect(review).toContainText("3 packets available");
+    await expect(follow).toBeVisible();
+  }
+
+  let release: ((value: string) => void) | undefined;
+  read = () =>
+    new Promise<string>((resolve) => {
+      release = resolve;
+    });
+  await follow.click();
+  await expect.poll(() => !!release).toBe(true);
+  await button(page, "Stop following").click();
+  release!(JSON.stringify(changed));
+  await expect(status).toHaveCount(0);
+  await expect(review).toContainText("3 packets available");
+
+  read = () => JSON.stringify(watch);
+  await follow.click();
+  await expect(status).toContainText("Checking for updates");
+  await page.getByLabel("Open activity report").setInputFiles({
+    name: "snapshot.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(changed)),
+  });
+  await expect(review).toContainText("0 packets available");
+  await expect(status).toHaveCount(0);
+  await expect(follow).toBeVisible();
+  await follow.click();
+  await expect(status).toContainText("Checking for updates");
+  await button(page, "Show example").click();
+  await expect(status).toHaveCount(0);
+  await expect(log).toContainText("Offline example");
+  await expect(review).toHaveCount(0);
+});
+
+test("a browser without local handle access can open the watch file once", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "showOpenFilePicker", { value: undefined });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/agents.html#work-log");
+  const log = page.getByRole("dialog", { name: "Operator work log" });
+  await log.getByLabel("Open activity report").setInputFiles({
+    name: "snapshot.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(watchExample())),
+  });
+  await expect(log.locator(".wa-day-review")).toContainText(
+    "3 packets available",
+  );
+  await expect(log).toContainText("Local snapshot");
+  await expect(log.getByRole("status")).toHaveCount(0);
+  await expect(button(page, "Follow local file")).toHaveCount(0);
+});

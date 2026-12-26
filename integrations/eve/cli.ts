@@ -7,6 +7,8 @@ import { design, executeFlow } from "./operator";
 import { demo, demoSpecialist } from "./demo";
 import { permission } from "./queue";
 import { registry } from "./discovery-host";
+import { followSupervisor, LocalLog } from "./watch-file";
+import { dailyDrill } from "./daily-drill";
 import { runFactoryDrill } from "./factory-drill";
 import { inspectReview, projectRoot } from "./factory-git";
 import { inspectEdit } from "./rewrite-probe";
@@ -28,6 +30,9 @@ import { start } from "../../app/agents/chain";
 
 const help = `Local Outbound Studio operator
 
+  --work-log                           Let Studio follow a private local file during supervise
+  daily-report                         Rehearse Eve's daily planning and research offline
+  --allow-director                     Plan research with --allow-model --allow-specialists mission
   factory-report                       Reproduce and repair a title bug offline
   inspect-patch <case-id> --workspace ID  Verify and locate a private patch
   stop-patch <case-id> --workspace ID  Retire a title repair case
@@ -103,6 +108,8 @@ async function main() {
       "allow-rewrite": { type: "boolean" },
       "allow-boards": { type: "string" },
       "allow-specialists": { type: "string" },
+      "work-log": { type: "boolean" },
+      "allow-director": { type: "boolean" },
       "allow-factory": { type: "boolean" },
       help: { type: "boolean" },
     },
@@ -116,6 +123,7 @@ async function main() {
     "try-mission": [1],
     "recovery-report": [0],
     "rewrite-report": [0],
+    "daily-report": [0],
     "factory-report": [0],
     "inspect-patch": [1],
     "stop-patch": [1],
@@ -153,6 +161,17 @@ async function main() {
   )
     throw new UsageError(help);
   const host = ["cycle", "supervise"].includes(op);
+  if (values["work-log"] && op !== "supervise")
+    throw new UsageError("Use --work-log with supervise only.");
+  if (
+    values["allow-director"] &&
+    (!host ||
+      !values["allow-model"] ||
+      values["allow-specialists"] !== "mission")
+  )
+    throw new UsageError(
+      "Daily plans require cycle or supervise, --allow-model and --allow-specialists mission.",
+    );
   if (
     values["allow-repair"] &&
     (!host ||
@@ -271,6 +290,7 @@ async function main() {
     op === "discovery-report" ||
     op === "recovery-report" ||
     op === "rewrite-report" ||
+    op === "daily-report" ||
     op === "factory-report" ||
     op === "rewrite-example"
   ) {
@@ -278,6 +298,7 @@ async function main() {
       throw new UsageError(
         "Drill uses an isolated fixture workspace. Omit flags.",
       );
+    if (op === "daily-report") return print(await dailyDrill());
     if (op === "factory-report")
       return print((await runFactoryDrill()).activity);
     if (op === "rewrite-example") return print(await exampleInspection());
@@ -301,6 +322,14 @@ async function main() {
       throw new UsageError(
         "External reads require the matching public board registry fingerprint.",
       );
+    if (values["allow-director"] && !config.directorSessions)
+      throw new UsageError(
+        "Set directorSessions in a new mission before authorizing daily plans.",
+      );
+    if (scope && config.directorSessions && !values["allow-director"])
+      throw new UsageError(
+        "This mission requires explicit --allow-director for research.",
+      );
     if (values["allow-factory"] && !config.factorySessions)
       throw new UsageError(
         "Set factorySessions in the mission before authorizing maintenance.",
@@ -323,6 +352,7 @@ async function main() {
     const book = new Book(config.workspace);
     const options = {
       model: scope && scope !== "mission" ? undefined : model,
+      director: values["allow-director"] ? model : undefined,
       reviewCode: values["review-code"],
       factory: values["allow-factory"] && model ? { model } : undefined,
       boards: readApproval ? { fingerprint: readApproval } : undefined,
@@ -341,7 +371,21 @@ async function main() {
       const controller = new AbortController();
       for (const event of ["SIGINT", "SIGTERM"] as const)
         process.once(event, () => controller.abort());
-      await supervise(book, file, options, controller.signal, print);
+      if (values["work-log"]) {
+        const log = new LocalLog();
+        console.error(
+          "Follow this private file in Studio after the first check\n" +
+            log.path,
+        );
+        await followSupervisor(
+          log,
+          book,
+          file,
+          options,
+          controller.signal,
+          print,
+        );
+      } else await supervise(book, file, options, controller.signal, print);
     } finally {
       book.close();
     }

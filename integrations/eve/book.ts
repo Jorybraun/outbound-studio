@@ -1,3 +1,4 @@
+import { DailyStore } from "./daily-store";
 import { FactoryStore } from "./factory-store";
 import { RecoveryStore } from "./recovery-store";
 import { rowKey } from "./discovery";
@@ -43,6 +44,7 @@ const time = () => new Date().toISOString();
 export class ThinArm extends Error {}
 export class Book {
   private db: DatabaseSync;
+  readonly daily: DailyStore;
   readonly factory: FactoryStore;
   readonly recovery: RecoveryStore;
   readonly research: ResearchStore;
@@ -83,6 +85,9 @@ export class Book {
     this.research = new ResearchStore(this.db, this.workspace, (run) =>
       this.transaction(run),
     );
+    this.daily = new DailyStore(this.db, this.workspace, this.research, (run) =>
+      this.transaction(run),
+    );
   }
   close() {
     this.db.close();
@@ -120,6 +125,7 @@ export class Book {
       this.research.interrupt();
       this.recovery.interrupt(time());
       this.factory.interrupt(time());
+      this.daily.interrupt();
     });
   }
   saveStanding(token: string, state: object) {

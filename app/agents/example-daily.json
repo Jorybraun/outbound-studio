@@ -1,0 +1,256 @@
+{
+  "format": "studio.activity/v1",
+  "mode": "example",
+  "checked": "2026-01-03T01:00:00.000Z",
+  "phase": "observing",
+  "baseline": "1fcb3fddd3",
+  "sessions": 1,
+  "daily": {
+    "daily": 1,
+    "total": 4,
+    "used": 2,
+    "usedToday": 1,
+    "nextAt": "2026-01-03T02:00:00.000Z",
+    "days": [
+      {
+        "day": "2026-01-03",
+        "round": 1,
+        "firstAt": "2026-01-03T00:15:00.000Z",
+        "lastAt": "2026-01-03T01:00:00.000Z",
+        "checks": 2,
+        "capacity": 3,
+        "waiting": 95,
+        "target": 2,
+        "order": "balanced",
+        "reason": "coverage",
+        "state": "reached",
+        "a": 1,
+        "b": 1,
+        "completed": 2,
+        "failed": 0,
+        "interrupted": 0,
+        "running": 0,
+        "lesson": "none",
+        "events": [
+          {
+            "at": "2026-01-03T00:30:00.000Z",
+            "action": "reached",
+            "count": 2
+          },
+          {
+            "at": "2026-01-03T00:30:00.000Z",
+            "action": "completed",
+            "count": 1
+          },
+          {
+            "at": "2026-01-03T00:30:00.000Z",
+            "action": "started",
+            "count": 1
+          },
+          {
+            "at": "2026-01-03T00:15:00.000Z",
+            "action": "completed",
+            "count": 1
+          },
+          {
+            "at": "2026-01-03T00:15:00.000Z",
+            "action": "started",
+            "count": 1
+          },
+          {
+            "at": "2026-01-03T00:15:00.000Z",
+            "action": "planned",
+            "count": 2
+          },
+          {
+            "at": "2026-01-03T00:15:00.000Z",
+            "action": "opened",
+            "count": 95
+          }
+        ]
+      },
+      {
+        "day": "2026-01-02",
+        "round": 1,
+        "firstAt": "2026-01-02T22:15:00.000Z",
+        "lastAt": "2026-01-02T23:00:00.000Z",
+        "checks": 2,
+        "capacity": 3,
+        "waiting": 96,
+        "target": 1,
+        "order": "assigned",
+        "reason": "quality",
+        "state": "closed",
+        "a": 1,
+        "b": 0,
+        "completed": 1,
+        "failed": 0,
+        "interrupted": 0,
+        "running": 0,
+        "lesson": "none",
+        "events": [
+          {
+            "at": "2026-01-03T00:15:00.000Z",
+            "action": "closed",
+            "count": 0
+          },
+          {
+            "at": "2026-01-02T22:15:00.000Z",
+            "action": "reached",
+            "count": 1
+          },
+          {
+            "at": "2026-01-02T22:15:00.000Z",
+            "action": "completed",
+            "count": 1
+          },
+          {
+            "at": "2026-01-02T22:15:00.000Z",
+            "action": "started",
+            "count": 1
+          },
+          {
+            "at": "2026-01-02T22:15:00.000Z",
+            "action": "planned",
+            "count": 1
+          },
+          {
+            "at": "2026-01-02T22:15:00.000Z",
+            "action": "opened",
+            "count": 96
+          }
+        ]
+      }
+    ]
+  },
+  "discovery": {
+    "boards": 100,
+    "healthy": 100,
+    "failed": 0,
+    "stale": 0,
+    "missing": 0,
+    "postings": 200,
+    "ignored": 0,
+    "duplicates": 100,
+    "matching": 100,
+    "companies": 100,
+    "unavailable": 0,
+    "empty": 0,
+    "unmatched": 0,
+    "matched": 100,
+    "eligible": 96,
+    "held": 4,
+    "research": 0,
+    "excluded": 0,
+    "reasons": {
+      "hold": 4,
+      "policy": 0,
+      "signal": 0,
+      "fresh": 0,
+      "live": 0,
+      "uk": 0,
+      "code": 0,
+      "team": 0,
+      "owner": 0,
+      "proof": 0,
+      "route": 0,
+      "generic": 0,
+      "url": 0,
+      "conflict": 0,
+      "copy": 0,
+      "segment": 0
+    }
+  },
+  "allowance": {
+    "daily": 9,
+    "total": 30,
+    "usedToday": 6,
+    "used": 9
+  },
+  "rounds": [
+    {
+      "started": "2026-01-02T22:15:00.000Z",
+      "closes": "2026-01-09T22:15:00.000Z",
+      "a": "1fcb3fddd3",
+      "b": "6f3b4b30c2",
+      "A": {
+        "assigned": 51,
+        "contacted": 0,
+        "qualified": 0,
+        "optOuts": 0,
+        "wrongTeam": 0,
+        "hardBounces": 0,
+        "contaminated": 0
+      },
+      "B": {
+        "assigned": 45,
+        "contacted": 0,
+        "qualified": 0,
+        "optOuts": 0,
+        "wrongTeam": 0,
+        "hardBounces": 0,
+        "contaminated": 0
+      },
+      "selection": "none",
+      "decision": "pending",
+      "holds": {
+        "hold": 4,
+        "policy": 0,
+        "conflict": 0,
+        "copy": 0
+      },
+      "intake": {
+        "companies": 100,
+        "held": 4,
+        "research": 0,
+        "excluded": 0,
+        "review": 96
+      },
+      "research": {
+        "completed": 3,
+        "available": 3,
+        "failed": 0,
+        "interrupted": 0,
+        "running": 0,
+        "pending": 93,
+        "sessions": 9
+      },
+      "available": 96
+    }
+  ],
+  "work": [
+    {
+      "at": "2026-01-03T01:00:00.000Z",
+      "action": "check",
+      "phase": "observing"
+    },
+    {
+      "at": "2026-01-03T00:30:00.000Z",
+      "action": "research completed",
+      "count": 2
+    },
+    {
+      "at": "2026-01-03T00:15:00.000Z",
+      "action": "day"
+    },
+    {
+      "at": "2026-01-02T23:00:00.000Z",
+      "action": "check",
+      "phase": "observing"
+    },
+    {
+      "at": "2026-01-02T22:15:00.000Z",
+      "action": "research completed",
+      "count": 1
+    },
+    {
+      "at": "2026-01-02T22:15:00.000Z",
+      "action": "experiment",
+      "count": 96
+    },
+    {
+      "at": "2026-01-02T22:15:00.000Z",
+      "action": "day"
+    }
+  ]
+}
